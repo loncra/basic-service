@@ -11,7 +11,8 @@ import io.github.loncra.basic.service.ai.server.domain.body.UserPluginRequestBod
 import io.github.loncra.basic.service.ai.server.domain.body.UserPluginStatusRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiUserPluginInstallEntity;
-import io.github.loncra.basic.service.ai.server.domain.metadata.plugin.UserPluginMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.plugin.BasicUserPluginMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.plugin.UserPluginInstallMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.server.resolver.AgentRecordStore;
@@ -48,7 +49,7 @@ import java.util.stream.Collectors;
  * 个人行（principal 级）对个人空间与客户端空间生效，并在企业空间作为叠加层；
  * 同一 (targetType, packageId) 冲突时按 企业行 &gt; 工作空间级 metadata &gt; 个人行 仲裁，
  * 指定工作空间安装只写 {@code metadata["plugin"]}，不落 tb_ai_user_plugin_install 行。
- * 运行时（Skill/MCP Toolkit）接入不在当前范围，见 docs/superpowers/plans/2026-11-24-plugin-install-model-design.md。</p>
+ * 运行时（Skill/MCP Toolkit）接入不在当前范围
  */
 @Slf4j
 @Service
@@ -132,8 +133,8 @@ public class AgentHubService {
                 workspaceInstall.setPackageId(body.getPackageId());
                 workspaceInstall.setScope(scope);
                 workspaceInstall.setWorkspaceScope(body.getWorkspaceScope());
-                pluginResolver.applyAgentHubInstall(workspaceInstall, workspaceInstallMetadata(body.getMetadata(), workspace.getMetadata()));
-                UserPluginMetadata pluginMetadata = CastUtils.of(workspaceInstall, UserPluginMetadata.class);
+                pluginResolver.applyAgentHubInstall(workspaceInstall, workspace.getMetadata());
+                UserPluginInstallMetadata pluginMetadata = CastUtils.of(workspaceInstall, UserPluginInstallMetadata.class);
                 if (!addWorkspacePluginInstall(workspaceEntity, pluginMetadata)) {
                     continue;
                 }
@@ -180,7 +181,7 @@ public class AgentHubService {
                 AgentConversationEntity workspaceEntity = loadWorkspace(workspace, token, deviceIdentified);
                 assertWorkspaceOwnership(workspaceEntity, scope);
                 AgentRecordStore agentRecordStore = agentManager.getChannelResolver(workspace.getValue()).getAgentRecordStore();
-                if (!removeWorkspacePluginInstall(workspaceEntity, body.getPackageId(), body.getTargetType())) {
+                if (!removeWorkspacePluginInstall(workspaceEntity, body)) {
                     continue;
                 }
                 agentRecordStore.updateConversation(workspaceEntity, deviceIdentified);
@@ -278,33 +279,29 @@ public class AgentHubService {
                 Objects.requireNonNullElse(workspace.getOwnership(), OwnershipEnum.USER))) {
             aiUserPluginInstallService.findRows(token, OwnershipEnum.ENTERPRISE, null).stream()
                     .map(s -> toResult(s, null, PluginInstallLayerEnum.ENTERPRISE_ROW))
-                    .forEach(r -> effective.put(uniqueKey(r), r));
+                    .forEach(r -> effective.put(r.getUniqueKey(), r));
         }
 
         getWorkspacePluginInstall(workspace).stream()
                 .filter(s -> !PluginInstallStatusEnum.DISABLED.equals(s.getStatus()))
                 .map(s -> toResult(s, workspace.toIdNameValueMetadata(), PluginInstallLayerEnum.WORKSPACE))
-                .forEach(r -> effective.putIfAbsent(uniqueKey(r), r));
+                .forEach(r -> effective.putIfAbsent(r.getUniqueKey(), r));
 
         aiUserPluginInstallService.findRows(token, OwnershipEnum.USER, null).stream()
                 .map(s -> toResult(s, null, PluginInstallLayerEnum.USER_ROW))
-                .forEach(r -> effective.putIfAbsent(uniqueKey(r), r));
+                .forEach(r -> effective.putIfAbsent(r.getUniqueKey(), r));
 
         return List.copyOf(effective.values());
     }
 
-    public List<UserPluginMetadata> getWorkspacePluginInstall(
+    public List<UserPluginInstallMetadata> getWorkspacePluginInstall(
             AgentConversationEntity workspaceEntity
     ) {
         Object specificsObject = workspaceEntity.getMetadata().getOrDefault(WORKSPACE_PLUGIN_KEY, new LinkedList<>());
         List<Map<String, Object>> specifics = CastUtils.cast(specificsObject);
         return specifics.stream()
-                .map(m -> CastUtils.convertValue(m, UserPluginMetadata.class))
+                .map(m -> CastUtils.convertValue(m, UserPluginInstallMetadata.class))
                 .collect(Collectors.toCollection(LinkedList::new));
-    }
-
-    private String uniqueKey(UserPluginMetadata pluginMetadata) {
-        return UserPluginInstallResult.toUniqueIdentification(pluginMetadata.getPackageId(), pluginMetadata.getTargetType());
     }
 
     private PluginInstallLayerEnum layerOf(OwnershipEnum scope) {
@@ -373,7 +370,6 @@ public class AgentHubService {
         AgentConversationEntity workspaceEntity = agentManager.getChannelResolver(workspace.getValue())
                 .getAgentRecordStore()
                 .getConversation(token.getName(), workspace.getId(), deviceIdentified);
-        workspaceEntity = Objects.requireNonNull(workspaceEntity, "找不到 ID 为 [" + workspace.getId() + "] 的工作空间");
         SystemException.isTrue(
                 AgentConversationTypeEnum.WORKSPACE_TYPES.contains(workspaceEntity.getType()),
                 "该工作空间的类型为会话类型，无法安装插件"
@@ -392,7 +388,7 @@ public class AgentHubService {
             String deviceIdentified,
             List<IdValueMetadata<String, ExecutionChannelEnum>> keep
     ) {
-        UserPluginMetadata marker = new UserPluginMetadata();
+        UserPluginInstallMetadata marker = new UserPluginInstallMetadata();
         marker.setTargetType(targetType);
         marker.setPackageId(packageId);
         agentManager.findWorkspaces(token, deviceIdentified)
@@ -403,7 +399,7 @@ public class AgentHubService {
     }
 
     private UserPluginInstallResult toResult(
-            UserPluginMetadata pluginMetadata,
+            UserPluginInstallMetadata pluginMetadata,
             IdNameValueMetadata<String, ExecutionChannelEnum> workspace,
             PluginInstallLayerEnum layer
     ) {
@@ -416,14 +412,13 @@ public class AgentHubService {
     }
 
     public void removeWorkspacePluginInstall(
-            UserPluginMetadata entity,
+            UserPluginInstallMetadata entity,
             AgentConversationEntity workspace,
             String deviceIdentified
     ) {
         boolean flag = removeWorkspacePluginInstall(
                 workspace,
-                entity.getPackageId(),
-                entity.getTargetType()
+                entity
         );
         if (!flag) {
             return;
@@ -437,27 +432,11 @@ public class AgentHubService {
                 .updateConversation(workspace, deviceIdentified);
     }
 
-    /**
-     * 组装单个工作空间的安装 metadata：该空间 {@code metadata["releaseVersion"]}（per-workspace 锁版）优先，
-     * 其次沿用请求顶层 metadata（如管理保存预填的锁定版本），都缺省时由解析器回落最新版本。
-     */
-    private Map<String, Object> workspaceInstallMetadata(Map<String, Object> bodyMetadata, Map<String, Object> workspaceMetadata) {
-        Map<String, Object> merged = new LinkedHashMap<>();
-        if (Objects.nonNull(bodyMetadata)) {
-            merged.putAll(bodyMetadata);
-        }
-        Object releaseVersion = Objects.isNull(workspaceMetadata) ? null : workspaceMetadata.get("releaseVersion");
-        if (Objects.nonNull(releaseVersion) && StringUtils.isNotBlank(Objects.toString(releaseVersion, null))) {
-            merged.put("releaseVersion", releaseVersion);
-        }
-        return merged;
-    }
-
     private boolean addWorkspacePluginInstall(
             AgentConversationEntity workspaceEntity,
-            UserPluginMetadata pluginMetadata
+            UserPluginInstallMetadata pluginMetadata
     ) {
-        List<UserPluginMetadata> current = getWorkspacePluginInstall(workspaceEntity);
+        List<UserPluginInstallMetadata> current = getWorkspacePluginInstall(workspaceEntity);
 
         String id = UserPluginInstallResult.toUniqueIdentification(pluginMetadata);
         current.removeIf(s -> s.getTargetType().equals(pluginMetadata.getTargetType()) && UserPluginInstallResult.toUniqueIdentification(s).equals(id));
@@ -469,11 +448,10 @@ public class AgentHubService {
 
     private boolean removeWorkspacePluginInstall(
             AgentConversationEntity workspaceEntity,
-            Long packageId,
-            PluginTargetTypeEnum targetType
+            BasicUserPluginMetadata entity
     ) {
-        List<UserPluginMetadata> exists = getWorkspacePluginInstall(workspaceEntity);
-        String id = UserPluginInstallResult.toUniqueIdentification(packageId, targetType);
+        List<UserPluginInstallMetadata> exists = getWorkspacePluginInstall(workspaceEntity);
+        String id = entity.getUniqueKey();
         boolean removed = exists.removeIf(m -> UserPluginInstallResult.toUniqueIdentification(m).equals(id));
         if (!removed) {
             return false;

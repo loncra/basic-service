@@ -6,7 +6,7 @@ import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallWorkspac
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTargetTypeEnum;
 import io.github.loncra.basic.service.ai.server.dao.hub.AiUserPluginInstallDao;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiUserPluginInstallEntity;
-import io.github.loncra.basic.service.ai.server.domain.metadata.plugin.UserPluginMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.plugin.UserPluginInstallMetadata;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
 import io.github.loncra.framework.commons.tenant.holder.TenantContextHolder;
@@ -80,7 +80,7 @@ public class AiUserPluginInstallService extends BasicService<AiUserPluginInstall
                 .eq(AiUserPluginInstallEntity::getPrincipal, principal)
                 .eq(AiUserPluginInstallEntity::getTargetType, targetType)
                 .eq(AiUserPluginInstallEntity::getPackageId, packageId)
-                .eq(UserPluginMetadata::getScope, scope.getValue())
+                .eq(UserPluginInstallMetadata::getScope, scope.getValue())
                 .one();
     }
 
