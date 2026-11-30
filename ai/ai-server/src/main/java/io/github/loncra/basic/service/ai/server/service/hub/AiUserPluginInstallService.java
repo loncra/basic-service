@@ -41,7 +41,7 @@ public class AiUserPluginInstallService extends BasicService<AiUserPluginInstall
             PluginTargetTypeEnum targetType
     ) {
         LambdaQueryChainWrapper<AiUserPluginInstallEntity> query = lambdaQuery()
-                .ne(AiUserPluginInstallEntity::getStatus, PluginInstallStatusEnum.DISABLED)
+                //.ne(AiUserPluginInstallEntity::getStatus, PluginInstallStatusEnum.DISABLED)
                 .eq(AiUserPluginInstallEntity::getScope, ownership);
         if (OwnershipEnum.ENTERPRISE.equals(ownership)) {
             query.eq(AiUserPluginInstallEntity::getTenantId, TenantContextHolder.get().getId());
