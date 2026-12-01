@@ -7,7 +7,7 @@ import io.agentscope.core.skill.repository.AgentSkillRepositoryInfo;
 import io.agentscope.core.skill.repository.RuntimeContextSkillRepository;
 import io.agentscope.core.skill.util.SkillUtil;
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.type.SkillUserPluginInstallMetadata;
-import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTargetTypeEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiUserPluginInstallEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
@@ -50,14 +50,14 @@ public class UserPluginRuntimeContextSkillRepository implements RuntimeContextSk
                 executionMetadata.getDeviceIdentified()
         );
         Object workspaceSkillIdsMetadata = workspace.getMetadata()
-                .getOrDefault(PluginTargetTypeEnum.SKILL.toString().toLowerCase(), new LinkedList<>());
+                .getOrDefault(PluginTypeEnum.SKILL.toString().toLowerCase(), new LinkedList<>());
 
         LinkedList<SkillUserPluginInstallMetadata> installs = CastUtils.convertValue(
                 workspaceSkillIdsMetadata, new TypeReference<>() {}
         );
 
         List<AiUserPluginInstallEntity> userInstalls = aiUserPluginInstallService.findActivatedInstalls(
-                PluginTargetTypeEnum.SKILL,
+                PluginTypeEnum.SKILL,
                 executionMetadata.getToken()
         );
         userInstalls.stream()

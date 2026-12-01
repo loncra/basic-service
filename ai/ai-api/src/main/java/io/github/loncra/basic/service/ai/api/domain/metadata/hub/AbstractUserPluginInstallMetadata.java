@@ -1,6 +1,6 @@
 package io.github.loncra.basic.service.ai.api.domain.metadata.hub;
 
-import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTargetTypeEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -10,7 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 用户安装 metadata 多态基类，由 {@link PluginTargetTypeEnum} 选择具体类型。
+ * 用户安装 metadata 多态基类，由 {@link PluginTypeEnum} 选择具体类型。
  *
  * @author maurice.chen
  */
@@ -23,7 +23,7 @@ public abstract class AbstractUserPluginInstallMetadata implements Serializable 
 
     private Map<String, Object> metadata = new LinkedHashMap<>();
 
-    abstract public PluginTargetTypeEnum getType();
+    abstract public PluginTypeEnum getType();
 
 
 }

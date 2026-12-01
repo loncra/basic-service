@@ -1,16 +1,14 @@
 package io.github.loncra.basic.service.ai.server.service.agent;
 
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginPackageMetadata;
-import io.github.loncra.basic.service.ai.api.domain.metadata.hub.type.McpUserPluginInstallMetadata;
-import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallLayerEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallWorkspaceScopeEnum;
-import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTargetTypeEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.body.UserPluginInstallResult;
 import io.github.loncra.basic.service.ai.server.domain.body.UserPluginRequestBody;
-import io.github.loncra.basic.service.ai.server.domain.body.UserPluginStatusRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiUserPluginInstallEntity;
+import io.github.loncra.basic.service.ai.server.domain.entity.hub.WorkspacePluginInstallEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.plugin.BasicUserPluginMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.plugin.UserPluginInstallMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
@@ -20,14 +18,13 @@ import io.github.loncra.basic.service.ai.server.resolver.PluginResolver;
 import io.github.loncra.basic.service.ai.server.resolver.channel.AbstractAgentChannelResolver;
 import io.github.loncra.basic.service.ai.server.service.hub.AiUserPluginInstallService;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
-import io.github.loncra.basic.service.commons.enumerate.ApiKeyModeEnum;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
+import io.github.loncra.basic.service.commons.service.SnowflakeIdGenerateService;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.enumerate.ValueEnum;
 import io.github.loncra.framework.commons.exception.ServiceException;
 import io.github.loncra.framework.commons.exception.SystemException;
-import io.github.loncra.framework.commons.id.metadata.IdNameValueMetadata;
 import io.github.loncra.framework.commons.id.metadata.IdValueMetadata;
 import io.github.loncra.framework.commons.tenant.holder.TenantContextHolder;
 import io.github.loncra.framework.idempotent.annotation.Concurrent;
@@ -35,6 +32,7 @@ import io.github.loncra.framework.spring.security.core.authentication.token.Audi
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -64,25 +62,33 @@ public class AgentHubService {
 
     private final List<PluginResolver> pluginResolvers;
 
-    public PluginResolver getPluginResolver(PluginTargetTypeEnum targetType) {
+    private final SnowflakeIdGenerateService snowflakeIdGenerateService;
+
+    public PluginResolver getPluginResolver(PluginTypeEnum targetType) {
         return pluginResolvers.stream()
                 .filter(s -> s.getTargetType().equals(targetType))
                 .findFirst()
                 .orElseThrow(() -> new SystemException("找不到类型为 [" + targetType + "] 的插件解析器"));
     }
 
-    /**
-     * 安装广场插件。全部范围按 scope 落 principal/tenant 行（幂等更新）；
-     * 指定范围校验工作空间归属与 scope 一致后只写工作空间 metadata。
-     */
     @Transactional(rollbackFor = Exception.class)
-    @Concurrent(value = "installPlugin:[#token.name]:[#body.targetType]:[#body.packageId]:[#body.scope]")
+    @Concurrent(value = "installPlugin:[#token.name]")
     public List<UserPluginInstallResult> install(
-            UserPluginRequestBody body,
+            List<UserPluginRequestBody> bodies,
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        OwnershipEnum scope = Objects.requireNonNullElse(body.getScope(), OwnershipEnum.USER);
+        return bodies.stream()
+                .map(s -> saveUserPluginInstall(token, deviceIdentified, s))
+                .toList();
+    }
+
+    private UserPluginInstallResult saveUserPluginInstall(
+            AuditAuthenticationToken token,
+            String deviceIdentified,
+            UserPluginRequestBody body
+    ) {
+        OwnershipEnum scope = Objects.requireNonNullElse(body.getOwnership(), OwnershipEnum.USER);
         if (ResourceSourceEnum.CONSOLE_SOURCE_VALUE.equals(token.getType())) {
             SystemException.isTrue(OwnershipEnum.USER.equals(scope), "控制台用户不能安装企业插件");
         }
@@ -90,65 +96,51 @@ public class AgentHubService {
             SystemException.isTrue(PrincipalDetailsConstants.isEnterpriseOwner(token), "仅企业管理员可以安装企业插件");
         }
 
-        PluginResolver pluginResolver = getPluginResolver(body.getTargetType());
+        PluginResolver pluginResolver = getPluginResolver(body.getType());
         AiUserPluginInstallEntity entity = new AiUserPluginInstallEntity();
-        entity.setTargetType(body.getTargetType());
+        entity.setId(snowflakeIdGenerateService.generateSnowflakeId());
+        entity.setType(body.getType());
         entity.setPackageId(body.getPackageId());
-        entity.setScope(scope);
-        entity.setWorkspaceScope(body.getWorkspaceScope());
+        entity.setScope(body.getScope());
+        entity.setOwnership(body.getOwnership());
         entity.setPrincipal(token.getName());
         entity.setTenantId(currentTenantId(token));
 
-        if (PluginInstallWorkspaceScopeEnum.ALL.equals(body.getWorkspaceScope())) {
+        if (MapUtils.isNotEmpty(body.getMetadata())) {
             pluginResolver.applyAgentHubInstall(entity, body.getMetadata());
-            AiUserPluginInstallEntity existing = findInstallRow(token, body.getTargetType(), body.getPackageId(), scope);
-            if (Objects.nonNull(existing)) {
-                existing.setMetadata(entity.getMetadata());
-                existing.setStatus(entity.getStatus());
-                existing.setException(entity.getException());
-                aiUserPluginInstallService.updateById(existing);
-                return List.of(toResult(existing, null, layerOf(scope)));
-            }
-            cleanWorkspaceStaleInstalls(token, body.getTargetType(), body.getPackageId(), scope, deviceIdentified, List.of());
-            aiUserPluginInstallService.insert(entity);
-            return List.of(toResult(entity, null, layerOf(scope)));
         }
 
-        if (PluginInstallWorkspaceScopeEnum.SPECIFIED.equals(body.getWorkspaceScope())) {
+        cleanWorkspaceStaleInstalls(token, body, deviceIdentified);
+        if (PluginInstallWorkspaceScopeEnum.ALL.equals(body.getWorkspaceScope())) {
+            aiUserPluginInstallService.insert(entity);
+            return toResult(entity);
+        } else {
             SystemException.isTrue(CollectionUtils.isNotEmpty(body.getWorkspaces()), () -> new ServiceException("指定工作空间数据不能为空"));
-
-            // 同一归属内 ALL 与 SPECIFIED 互斥：改存指定范围时删除原 ALL 落库行，
-            // 否则 ALL 行继续对全部工作空间生效，与新写入的工作空间级 metadata 冲突
-            AiUserPluginInstallEntity allRow = findInstallRow(token, body.getTargetType(), body.getPackageId(), scope);
-            if (Objects.nonNull(allRow)) {
-                aiUserPluginInstallService.deleteByEntity(allRow);
+            if (StringUtils.isNotEmpty(body.getId())) {
+                aiUserPluginInstallService.deleteById(body.getId());
             }
-
-            List<UserPluginInstallResult> result = new LinkedList<>();
             for (IdValueMetadata<String, ExecutionChannelEnum> workspace : body.getWorkspaces()) {
                 AgentConversationEntity workspaceEntity = loadWorkspace(workspace, token, deviceIdentified);
-                assertWorkspaceOwnership(workspaceEntity, scope);
-                AiUserPluginInstallEntity workspaceInstall = new AiUserPluginInstallEntity();
-                workspaceInstall.setTargetType(body.getTargetType());
-                workspaceInstall.setPackageId(body.getPackageId());
-                workspaceInstall.setScope(scope);
-                workspaceInstall.setWorkspaceScope(body.getWorkspaceScope());
-                pluginResolver.applyAgentHubInstall(workspaceInstall, workspace.getMetadata());
-                UserPluginInstallMetadata pluginMetadata = CastUtils.of(workspaceInstall, UserPluginInstallMetadata.class);
-                if (!addWorkspacePluginInstall(workspaceEntity, pluginMetadata)) {
-                    continue;
+                if (MapUtils.isNotEmpty(workspace.getMetadata())) {
+                    pluginResolver.applyAgentHubInstall(entity, workspace.getMetadata());
                 }
                 agentManager.getChannelResolver(workspace.getValue())
                         .getAgentRecordStore()
                         .updateConversation(workspaceEntity, deviceIdentified);
-                result.add(toResult(pluginMetadata, workspaceEntity.toIdNameValueMetadata(), PluginInstallLayerEnum.WORKSPACE));
             }
-
-            cleanWorkspaceStaleInstalls(token, body.getTargetType(), body.getPackageId(), scope, deviceIdentified, body.getWorkspaces());
-            return result;
+            WorkspacePluginInstallEntity specifiedUserPluginInstall = CastUtils.of(entity, WorkspacePluginInstallEntity.class);
+            specifiedUserPluginInstall.setWorkspaces(body.getWorkspaces());
+            return toResult(specifiedUserPluginInstall);
         }
+    }
 
-        throw new SystemException("暂不支持 [" + body.getWorkspaceScope() + "] 的工作空间范围安装插件");
+    private void cleanWorkspaceStaleInstalls(
+            AuditAuthenticationToken token,
+            BasicUserPluginMetadata entity,
+            String deviceIdentified
+    ) {
+        List<AgentConversationEntity> workspaces = agentManager.findWorkspaces(token, deviceIdentified);
+        workspaces.forEach(s -> removeWorkspacePluginInstall(entity, s, deviceIdentified));
     }
 
     /**
@@ -162,136 +154,70 @@ public class AgentHubService {
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        OwnershipEnum scope = Objects.requireNonNullElse(body.getScope(), OwnershipEnum.USER);
+        OwnershipEnum scope = Objects.requireNonNullElse(body.getOwnership(), OwnershipEnum.USER);
 
         if (PluginInstallWorkspaceScopeEnum.ALL.equals(body.getWorkspaceScope())) {
-            AiUserPluginInstallEntity entity = findInstallRow(token, body.getTargetType(), body.getPackageId(), scope);
-            SystemException.isTrue(Objects.nonNull(entity), () -> new ServiceException("找不到 ID 为 [" + body.getPackageId() + "] 的 [" + body.getTargetType().getName() + "] 插件安装"));
-            assertRowOperator(entity, scope, token);
+            AiUserPluginInstallEntity entity = aiUserPluginInstallService.getByPrincipal(token, body);
+            SystemException.isTrue(Objects.nonNull(entity), () -> new ServiceException("找不到 ID 为 [" + body.getPackageId() + "] 的 [" + body.getType().getName() + "] 插件安装"));
+            assertOwner(entity, token);
             aiUserPluginInstallService.deleteByEntity(entity);
-            cleanWorkspaceStaleInstalls(token, body.getTargetType(), body.getPackageId(), scope, deviceIdentified, List.of());
-            return;
-        }
-
-        if (PluginInstallWorkspaceScopeEnum.SPECIFIED.equals(body.getWorkspaceScope())) {
+        } else if (PluginInstallWorkspaceScopeEnum.SPECIFIED.equals(body.getWorkspaceScope())) {
             if (OwnershipEnum.ENTERPRISE.equals(scope)) {
                 SystemException.isTrue(PrincipalDetailsConstants.isEnterpriseOwner(token), "仅企业管理员可以卸载企业插件");
             }
             for (IdValueMetadata<String, ExecutionChannelEnum> workspace : body.getWorkspaces()) {
                 AgentConversationEntity workspaceEntity = loadWorkspace(workspace, token, deviceIdentified);
-                assertWorkspaceOwnership(workspaceEntity, scope);
                 AgentRecordStore agentRecordStore = agentManager.getChannelResolver(workspace.getValue()).getAgentRecordStore();
                 if (!removeWorkspacePluginInstall(workspaceEntity, body)) {
                     continue;
                 }
                 agentRecordStore.updateConversation(workspaceEntity, deviceIdentified);
             }
-            return;
-        }
-
-        throw new SystemException("暂不支持 [" + body.getWorkspaceScope() + "] 的工作空间范围卸载插件");
-    }
-
-    /**
-     * 启用或禁用行级安装。禁用直接置 DISABLED（metadata/exception 保留，不参与仲裁）；
-     * 启用仅对 MANUAL 鉴权的 MCP 重跑解析器试连回写状态，其余直接置 ACTIVATED
-     * （Skill 的解析器会忽略存量 metadata 强钉最新版本，重跑会意外升级锁版）。
-     */
-    @Transactional(rollbackFor = Exception.class)
-    @Concurrent(value = "installPlugin:[#token.name]:[#body.targetType]:[#body.packageId]:[#body.scope]")
-    public UserPluginInstallResult updateInstallStatus(
-            UserPluginStatusRequestBody body,
-            AuditAuthenticationToken token
-    ) {
-        AiUserPluginInstallEntity entity = findInstallRow(token, body.getTargetType(), body.getPackageId(), body.getScope());
-        SystemException.isTrue(Objects.nonNull(entity), () -> new ServiceException("找不到 ID 为 [" + body.getPackageId() + "] 的 [" + body.getTargetType().getName() + "] 插件安装"));
-        assertRowOperator(entity, body.getScope(), token);
-
-        if (PluginInstallStatusEnum.DISABLED.equals(body.getStatus())) {
-            entity.setStatus(PluginInstallStatusEnum.DISABLED);
-            aiUserPluginInstallService.updateById(entity);
-            return toResult(entity, null, layerOf(body.getScope()));
-        }
-
-        SystemException.isTrue(PluginInstallStatusEnum.ACTIVATED.equals(body.getStatus()), "仅支持启用或禁用操作");
-        if (isManualAuthMcp(entity)) {
-            PluginResolver pluginResolver = getPluginResolver(body.getTargetType());
-            AiUserPluginInstallEntity probe = new AiUserPluginInstallEntity();
-            probe.setTargetType(entity.getTargetType());
-            probe.setPackageId(entity.getPackageId());
-            probe.setScope(entity.getScope());
-            probe.setWorkspaceScope(entity.getWorkspaceScope());
-            pluginResolver.applyAgentHubInstall(probe, entity.getMetadata());
-            entity.setStatus(probe.getStatus());
-            entity.setException(probe.getException());
-            entity.setMetadata(probe.getMetadata());
         } else {
-            entity.setStatus(PluginInstallStatusEnum.ACTIVATED);
-            entity.setException(null);
+            throw new SystemException("暂不支持 [" + body.getWorkspaceScope() + "] 的工作空间范围卸载插件");
         }
-        aiUserPluginInstallService.updateById(entity);
-        return toResult(entity, null, layerOf(body.getScope()));
+
     }
 
-    /**
-     * 查询插件安装。传 workspaceId 返回该空间仲裁后的有效安装集（含 PENDING/FAILURE 供目录渲染禁用态）；
-     * 不传返回原始行（企业行 + 个人行 + 各工作空间 metadata 安装），供 hub"我的插件"页使用。
-     */
     public List<UserPluginInstallResult> findInstalls(
             AuditAuthenticationToken token,
-            String deviceIdentified,
-            String workspaceId
+            String deviceIdentified
     ) {
-        if (StringUtils.isNotBlank(workspaceId)) {
-            AgentConversationEntity workspace = agentManager.findWorkspaces(token, deviceIdentified).stream()
-                    .filter(w -> w.getId().equals(workspaceId))
-                    .findFirst()
-                    .orElseThrow(() -> new ServiceException("找不到工作空间 [" + workspaceId + "]"));
-            return resolveEffectiveInstalls(workspace, token);
-        }
 
         List<UserPluginInstallResult> result = new LinkedList<>();
-        aiUserPluginInstallService.findRows(token, OwnershipEnum.ENTERPRISE, null).stream()
-                .map(s -> toResult(s, null, PluginInstallLayerEnum.ENTERPRISE_ROW))
+        aiUserPluginInstallService.findByPrincipal(token).stream()
+                .map(this::toResult)
                 .forEach(result::add);
-        aiUserPluginInstallService.findRows(token, OwnershipEnum.USER, null).stream()
-                .map(s -> toResult(s, null, PluginInstallLayerEnum.USER_ROW))
-                .forEach(result::add);
-        agentManager.findWorkspaces(token, deviceIdentified).forEach(workspace ->
-                getWorkspacePluginInstall(workspace).stream()
-                        .filter(s -> !PluginInstallStatusEnum.DISABLED.equals(s.getStatus()))
-                        .map(s -> toResult(s, workspace.toIdNameValueMetadata(), PluginInstallLayerEnum.WORKSPACE))
-                        .forEach(result::add));
-        return result;
-    }
 
-    /**
-     * 生效仲裁唯一来源：取数（企业行/工作空间 metadata/个人行）→ 适用域过滤（按工作空间归属）
-     * → 冲突仲裁（企业行 &gt; 工作空间级 &gt; 个人行，DISABLED 不参与）→ 打 layer/status 标输出。
-     */
-    public List<UserPluginInstallResult> resolveEffectiveInstalls(
-            AgentConversationEntity workspace,
-            AuditAuthenticationToken token
-    ) {
-        Map<String, UserPluginInstallResult> effective = new LinkedHashMap<>();
+        List<WorkspacePluginInstallEntity> specifiedList =new LinkedList<>();
 
-        if (OwnershipEnum.ENTERPRISE.equals(
-                Objects.requireNonNullElse(workspace.getOwnership(), OwnershipEnum.USER))) {
-            aiUserPluginInstallService.findRows(token, OwnershipEnum.ENTERPRISE, null).stream()
-                    .map(s -> toResult(s, null, PluginInstallLayerEnum.ENTERPRISE_ROW))
-                    .forEach(r -> effective.put(r.getUniqueKey(), r));
+        List<AgentConversationEntity> workspaces = agentManager.findWorkspaces(token, deviceIdentified);
+        for (AgentConversationEntity workspace : workspaces) {
+            List<UserPluginInstallMetadata> installs = getWorkspacePluginInstall(workspace);
+            if (CollectionUtils.isEmpty(installs)) {
+                continue;
+            }
+            for (UserPluginInstallMetadata install : installs) {
+                WorkspacePluginInstallEntity specifiedUserPluginInstall;
+                Optional<WorkspacePluginInstallEntity> optional = specifiedList.stream()
+                        .filter(s -> s.getUniqueIdentification().equals(install.getUniqueIdentification()))
+                        .findFirst();
+                if (optional.isEmpty()) {
+                    specifiedUserPluginInstall = CastUtils.of(install, WorkspacePluginInstallEntity.class);
+                    specifiedList.add(specifiedUserPluginInstall);
+                } else {
+                    specifiedUserPluginInstall = optional.get();
+                }
+
+                specifiedUserPluginInstall.getWorkspaces().add(workspace.toIdNameValueMetadata());
+            }
         }
 
-        getWorkspacePluginInstall(workspace).stream()
-                .filter(s -> !PluginInstallStatusEnum.DISABLED.equals(s.getStatus()))
-                .map(s -> toResult(s, workspace.toIdNameValueMetadata(), PluginInstallLayerEnum.WORKSPACE))
-                .forEach(r -> effective.putIfAbsent(r.getUniqueKey(), r));
+        specifiedList.stream()
+                .map(this::toResult)
+                .forEach(result::add);
 
-        aiUserPluginInstallService.findRows(token, OwnershipEnum.USER, null).stream()
-                .map(s -> toResult(s, null, PluginInstallLayerEnum.USER_ROW))
-                .forEach(r -> effective.putIfAbsent(r.getUniqueKey(), r));
-
-        return List.copyOf(effective.values());
+        return result;
     }
 
     public List<UserPluginInstallMetadata> getWorkspacePluginInstall(
@@ -304,62 +230,10 @@ public class AgentHubService {
                 .collect(Collectors.toCollection(LinkedList::new));
     }
 
-    private PluginInstallLayerEnum layerOf(OwnershipEnum scope) {
-        return OwnershipEnum.ENTERPRISE.equals(scope)
-                ? PluginInstallLayerEnum.ENTERPRISE_ROW
-                : PluginInstallLayerEnum.USER_ROW;
-    }
-
     private String currentTenantId(AuditAuthenticationToken token) {
         return ResourceSourceEnum.CONSOLE_SOURCE_VALUE.equals(token.getType())
                 ? token.getName()
                 : TenantContextHolder.get().getId().toString();
-    }
-
-    private AiUserPluginInstallEntity findInstallRow(
-            AuditAuthenticationToken token,
-            PluginTargetTypeEnum targetType,
-            Long packageId,
-            OwnershipEnum scope
-    ) {
-        if (OwnershipEnum.ENTERPRISE.equals(scope)) {
-            return aiUserPluginInstallService.findEnterpriseInstall(currentTenantId(token), targetType, packageId);
-        }
-        return aiUserPluginInstallService.findUserInstallPluginByPrincipal(token.getName(), targetType, packageId, scope);
-    }
-
-    private void assertRowOperator(
-            AiUserPluginInstallEntity entity,
-            OwnershipEnum scope,
-            AuditAuthenticationToken token
-    ) {
-        if (OwnershipEnum.ENTERPRISE.equals(scope)) {
-            SystemException.isTrue(PrincipalDetailsConstants.isEnterpriseOwner(token), "仅企业管理员可以操作企业插件");
-            return;
-        }
-        SystemException.isTrue(token.getName().equals(entity.getPrincipal()), () -> new ServiceException("不能操作其他用户的插件"));
-    }
-
-    private boolean isManualAuthMcp(AiUserPluginInstallEntity entity) {
-        if (!PluginTargetTypeEnum.MCP.equals(entity.getTargetType())) {
-            return false;
-        }
-        McpUserPluginInstallMetadata metadata = CastUtils.cast(entity.obtainMetadata());
-        return Objects.nonNull(metadata) && ApiKeyModeEnum.MANUAL.equals(metadata.getAuthMode());
-    }
-
-    private void assertWorkspaceOwnership(
-            AgentConversationEntity workspaceEntity,
-            OwnershipEnum scope
-    ) {
-        OwnershipEnum ownership = Objects.requireNonNullElse(
-                workspaceEntity.getOwnership(),
-                OwnershipEnum.USER
-        );
-        SystemException.isTrue(
-                ownership.equals(scope),
-                () -> new ServiceException("工作空间归属 [" + ownership.getName() + "] 与安装范围 [" + scope.getName() + "] 不一致")
-        );
     }
 
     private AgentConversationEntity loadWorkspace(
@@ -377,42 +251,17 @@ public class AgentHubService {
         return workspaceEntity;
     }
 
-    /**
-     * 清理与安装归属一致的工作空间中该插件的 metadata 残留（keep 内的工作空间跳过），跨归属不清理
-     */
-    private void cleanWorkspaceStaleInstalls(
-            AuditAuthenticationToken token,
-            PluginTargetTypeEnum targetType,
-            Long packageId,
-            OwnershipEnum scope,
-            String deviceIdentified,
-            List<IdValueMetadata<String, ExecutionChannelEnum>> keep
-    ) {
-        UserPluginInstallMetadata marker = new UserPluginInstallMetadata();
-        marker.setTargetType(targetType);
-        marker.setPackageId(packageId);
-        agentManager.findWorkspaces(token, deviceIdentified)
-                .stream()
-                .filter(w -> Objects.requireNonNullElse(w.getOwnership(), OwnershipEnum.USER).equals(scope))
-                .filter(w -> keep.stream().noneMatch(k -> k.getId().equals(w.getId())))
-                .forEach(w -> removeWorkspacePluginInstall(marker, w, deviceIdentified));
-    }
-
     private UserPluginInstallResult toResult(
-            UserPluginInstallMetadata pluginMetadata,
-            IdNameValueMetadata<String, ExecutionChannelEnum> workspace,
-            PluginInstallLayerEnum layer
+            UserPluginInstallMetadata pluginMetadata
     ) {
         UserPluginInstallResult result = CastUtils.of(pluginMetadata, UserPluginInstallResult.class);
-        PluginPackageMetadata pluginPackage = getPluginResolver(pluginMetadata.getTargetType()).getPluginPackage(pluginMetadata.getPackageId());
+        PluginPackageMetadata pluginPackage = getPluginResolver(pluginMetadata.getType()).getPluginPackage(pluginMetadata.getPackageId());
         result.setPluginPackage(CastUtils.of(pluginPackage, PluginPackageMetadata.class));
-        result.setWorkspace(workspace);
-        result.setLayer(layer);
         return result;
     }
 
     public void removeWorkspacePluginInstall(
-            UserPluginInstallMetadata entity,
+            BasicUserPluginMetadata entity,
             AgentConversationEntity workspace,
             String deviceIdentified
     ) {
@@ -439,7 +288,7 @@ public class AgentHubService {
         List<UserPluginInstallMetadata> current = getWorkspacePluginInstall(workspaceEntity);
 
         String id = UserPluginInstallResult.toUniqueIdentification(pluginMetadata);
-        current.removeIf(s -> s.getTargetType().equals(pluginMetadata.getTargetType()) && UserPluginInstallResult.toUniqueIdentification(s).equals(id));
+        current.removeIf(s -> s.getType().equals(pluginMetadata.getType()) && UserPluginInstallResult.toUniqueIdentification(s).equals(id));
 
         current.add(pluginMetadata);
         workspaceEntity.getMetadata().put(WORKSPACE_PLUGIN_KEY, current);
@@ -451,12 +300,33 @@ public class AgentHubService {
             BasicUserPluginMetadata entity
     ) {
         List<UserPluginInstallMetadata> exists = getWorkspacePluginInstall(workspaceEntity);
-        String id = entity.getUniqueKey();
+        String id = entity.getUniqueIdentification();
         boolean removed = exists.removeIf(m -> UserPluginInstallResult.toUniqueIdentification(m).equals(id));
         if (!removed) {
             return false;
         }
         workspaceEntity.getMetadata().put(WORKSPACE_PLUGIN_KEY, exists);
         return true;
+    }
+
+    public UserPluginInstallResult updateInstallStatus(
+            String id,
+            PluginInstallStatusEnum status,
+            AuditAuthenticationToken token
+    ) {
+
+        AiUserPluginInstallEntity entity = aiUserPluginInstallService.get(id);
+        assertOwner(entity, token);
+        entity.setStatus(status);
+        aiUserPluginInstallService.updateById(entity);
+        return toResult(entity);
+    }
+
+    private void assertOwner(AiUserPluginInstallEntity entity, AuditAuthenticationToken token) {
+        if (OwnershipEnum.USER.equals(entity.getOwnership())) {
+            PrincipalDetailsConstants.equals(entity, token);
+        } else {
+            SystemException.isTrue(PrincipalDetailsConstants.isEnterpriseOwner(token), "仅企业管理员可以操作企业插件");
+        }
     }
 }

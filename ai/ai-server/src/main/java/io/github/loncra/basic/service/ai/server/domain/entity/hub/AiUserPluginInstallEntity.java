@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.Version;
 import io.github.loncra.basic.service.ai.server.domain.metadata.plugin.UserPluginInstallMetadata;
 import io.github.loncra.framework.mybatis.plus.baisc.VersionEntity;
+import io.github.loncra.framework.security.audit.AuditPrincipal;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
@@ -25,14 +26,10 @@ import java.time.Instant;
 @Alias("aiUserPluginInstall")
 @EqualsAndHashCode(callSuper = true)
 @TableName(value = "tb_ai_user_plugin_install", autoResultMap = true)
-public class AiUserPluginInstallEntity extends UserPluginInstallMetadata implements VersionEntity<Integer, Long> {
+public class AiUserPluginInstallEntity extends UserPluginInstallMetadata implements VersionEntity<Integer, String>, AuditPrincipal {
 
     @Serial
     private static final long serialVersionUID = -4734179276725670389L;
-
-    private Long id;
-
-    private Instant creationTime = Instant.now();
 
     @Version
     private Integer version;

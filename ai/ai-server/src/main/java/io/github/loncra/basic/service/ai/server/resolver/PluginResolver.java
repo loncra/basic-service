@@ -2,7 +2,7 @@ package io.github.loncra.basic.service.ai.server.resolver;
 
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.AbstractUserPluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginPackageMetadata;
-import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTargetTypeEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiUserPluginInstallEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentPluginInstructionContext;
@@ -20,7 +20,7 @@ public interface PluginResolver {
             List<InstructionMessageMetadata> hits
     );
 
-    PluginTargetTypeEnum getTargetType();
+    PluginTypeEnum getTargetType();
 
     void applyAgentHubInstall(AiUserPluginInstallEntity entity, Map<String, Object> bodyMetadata);
 

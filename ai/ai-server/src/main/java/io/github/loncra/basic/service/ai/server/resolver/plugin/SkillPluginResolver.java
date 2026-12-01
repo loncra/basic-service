@@ -17,7 +17,7 @@ import io.github.loncra.basic.service.ai.api.domain.metadata.hub.AbstractUserPlu
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginPackageMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.type.SkillUserPluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEnum;
-import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTargetTypeEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiSkillPackageEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiSkillReleaseEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiUserPluginInstallEntity;
@@ -64,8 +64,8 @@ public class SkillPluginResolver extends AbstractPluginResolver {
     }
 
     @Override
-    public PluginTargetTypeEnum getTargetType() {
-        return PluginTargetTypeEnum.SKILL;
+    public PluginTypeEnum getTargetType() {
+        return PluginTypeEnum.SKILL;
     }
 
     @Override

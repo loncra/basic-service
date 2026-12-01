@@ -186,4 +186,11 @@ public interface PrincipalDetailsConstants {
         AuditAuthenticationSuccessDetails details = CastUtils.cast(token.getDetails());
         return details.getMetadata().get(TERMINAL_KEY).toString();
     }
+
+    static String getEnterpriseId(AuditAuthenticationToken token) {
+        AuditAuthenticationSuccessDetails details = CastUtils.cast(token.getDetails());
+        return details.getMetadata()
+                .get(PrincipalDetailsConstants.ENTERPRISE_ID_KEY)
+                .toString();
+    }
 }

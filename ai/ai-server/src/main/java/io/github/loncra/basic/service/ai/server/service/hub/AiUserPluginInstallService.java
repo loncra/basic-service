@@ -3,15 +3,19 @@ package io.github.loncra.basic.service.ai.server.service.hub;
 import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallWorkspaceScopeEnum;
-import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTargetTypeEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.dao.hub.AiUserPluginInstallDao;
+import io.github.loncra.basic.service.ai.server.domain.body.UserPluginRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiUserPluginInstallEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.plugin.UserPluginInstallMetadata;
+import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
+import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.tenant.holder.TenantContextHolder;
 import io.github.loncra.framework.mybatis.plus.service.BasicService;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
+import io.github.loncra.framework.spring.security.core.entity.AuditAuthenticationSuccessDetails;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -32,66 +36,39 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class AiUserPluginInstallService extends BasicService<AiUserPluginInstallDao, AiUserPluginInstallEntity> {
 
+    public List<AiUserPluginInstallEntity> findByPrincipal(
+            AuditAuthenticationToken token
+    ) {
+        return findByPrincipal(token, null, null);
+    }
+
     /**
      * 按归属查未禁用的安装行：个人 = principal 维度（仅本人）；企业 = tenantId 维度（对全体成员可见）
      */
-    public List<AiUserPluginInstallEntity> findRows(
+    public List<AiUserPluginInstallEntity> findByPrincipal(
             AuditAuthenticationToken token,
             OwnershipEnum ownership,
-            PluginTargetTypeEnum targetType
+            PluginTypeEnum targetType
     ) {
         LambdaQueryChainWrapper<AiUserPluginInstallEntity> query = lambdaQuery()
-                //.ne(AiUserPluginInstallEntity::getStatus, PluginInstallStatusEnum.DISABLED)
-                .eq(AiUserPluginInstallEntity::getScope, ownership);
+                .eq(AiUserPluginInstallEntity::getOwnership, ownership);
         if (OwnershipEnum.ENTERPRISE.equals(ownership)) {
-            query.eq(AiUserPluginInstallEntity::getTenantId, TenantContextHolder.get().getId());
-        } else {
+
+            String enterpriseId = PrincipalDetailsConstants.getEnterpriseId(token);
+            query.eq(AiUserPluginInstallEntity::getTenantId, enterpriseId);
+        } else if (OwnershipEnum.USER.equals(ownership)) {
             query.eq(AiUserPluginInstallEntity::getPrincipal, token.getName());
         }
+
         if (Objects.nonNull(targetType)) {
-            query.eq(AiUserPluginInstallEntity::getTargetType, targetType);
+            query.eq(AiUserPluginInstallEntity::getType, targetType);
         }
+
         return query.list();
     }
 
-    /**
-     * 按租户查找同包唯一企业安装行（安装幂等更新与卸载定位用）
-     */
-    public AiUserPluginInstallEntity findEnterpriseInstall(
-            String tenantId,
-            PluginTargetTypeEnum targetType,
-            Long packageId
-    ) {
-        return lambdaQuery()
-                .eq(AiUserPluginInstallEntity::getTenantId, tenantId)
-                .eq(AiUserPluginInstallEntity::getScope, OwnershipEnum.ENTERPRISE)
-                .eq(AiUserPluginInstallEntity::getTargetType, targetType)
-                .eq(AiUserPluginInstallEntity::getPackageId, packageId)
-                .one();
-    }
-
-    public AiUserPluginInstallEntity findUserInstallPluginByPrincipal(
-            String principal,
-            PluginTargetTypeEnum targetType,
-            Long packageId,
-            OwnershipEnum scope
-    ) {
-        return lambdaQuery()
-                .eq(AiUserPluginInstallEntity::getPrincipal, principal)
-                .eq(AiUserPluginInstallEntity::getTargetType, targetType)
-                .eq(AiUserPluginInstallEntity::getPackageId, packageId)
-                .eq(UserPluginInstallMetadata::getScope, scope.getValue())
-                .one();
-    }
-
     public List<AiUserPluginInstallEntity> findActivatedInstalls(
-            AuditAuthenticationToken token
-    ) {
-        return findActivatedInstalls(null, token);
-    }
-
-    public List<AiUserPluginInstallEntity> findActivatedInstalls(
-            PluginTargetTypeEnum targetType,
+            PluginTypeEnum targetType,
             AuditAuthenticationToken token
     ) {
         Map<String, AiUserPluginInstallEntity> effective = new LinkedHashMap<>();
@@ -100,9 +77,9 @@ public class AiUserPluginInstallService extends BasicService<AiUserPluginInstall
             LambdaQueryChainWrapper<AiUserPluginInstallEntity> query = lambdaQuery()
                     .eq(AiUserPluginInstallEntity::getStatus, PluginInstallStatusEnum.ACTIVATED)
                     .eq(AiUserPluginInstallEntity::getTenantId, TenantContextHolder.get().getId())
-                    .eq(AiUserPluginInstallEntity::getScope, OwnershipEnum.ENTERPRISE);
+                    .eq(AiUserPluginInstallEntity::getOwnership, OwnershipEnum.ENTERPRISE);
             if (Objects.nonNull(targetType)) {
-                query.eq(AiUserPluginInstallEntity::getTargetType, targetType);
+                query.eq(AiUserPluginInstallEntity::getType, targetType);
             }
             query.list()
                     .forEach(s -> effective.put(s.getPackageId().toString(), s));
@@ -110,19 +87,32 @@ public class AiUserPluginInstallService extends BasicService<AiUserPluginInstall
 
         LambdaQueryChainWrapper<AiUserPluginInstallEntity> query = lambdaQuery()
                 .ne(AiUserPluginInstallEntity::getStatus, PluginInstallStatusEnum.DISABLED)
-                .eq(AiUserPluginInstallEntity::getScope, OwnershipEnum.USER)
+                .eq(AiUserPluginInstallEntity::getOwnership, OwnershipEnum.USER)
                 .eq(AiUserPluginInstallEntity::getPrincipal, token.getName());
         if (Objects.nonNull(targetType)) {
-            query.eq(AiUserPluginInstallEntity::getTargetType, targetType);
+            query.eq(AiUserPluginInstallEntity::getType, targetType);
         }
         query.list()
                 .forEach(s -> effective.putIfAbsent(s.getPackageId().toString(), s));
 
-        List<AiUserPluginInstallEntity> installs = effective.values().stream()
+        return effective.values().stream()
                 .toList();
+    }
 
-        return installs.stream()
-                .filter(s -> PluginInstallWorkspaceScopeEnum.ALL.equals(s.getWorkspaceScope()))
-                .collect(Collectors.toCollection(LinkedList::new));
+    public AiUserPluginInstallEntity getByPrincipal(
+            AuditAuthenticationToken token,
+            UserPluginRequestBody body
+    ) {
+        LambdaQueryChainWrapper<AiUserPluginInstallEntity> query = lambdaQuery()
+                .eq(AiUserPluginInstallEntity::getOwnership, body.getOwnership())
+                .eq(AiUserPluginInstallEntity::getType, body.getType())
+                .eq(AiUserPluginInstallEntity::getPackageId, body.getPackageId());
+        if (OwnershipEnum.ENTERPRISE.equals(body.getOwnership())) {
+            query.eq(AiUserPluginInstallEntity::getTenantId, PrincipalDetailsConstants.getEnterpriseId(token));
+        } else if (OwnershipEnum.USER.equals(body.getOwnership())) {
+            query.eq(AiUserPluginInstallEntity::getPrincipal, token.getName());
+        }
+
+        return query.one();
     }
 }

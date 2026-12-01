@@ -1,7 +1,7 @@
 package io.github.loncra.basic.service.ai.server.domain.body;
 
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEnum;
-import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTargetTypeEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -16,7 +16,7 @@ public class UserPluginStatusRequestBody implements Serializable {
     private static final long serialVersionUID = 8241305947621038457L;
 
     @NotNull
-    private PluginTargetTypeEnum targetType;
+    private PluginTypeEnum targetType;
 
     @NotNull
     private Long packageId;

@@ -1,7 +1,7 @@
 package io.github.loncra.basic.service.ai.api.domain.metadata.hub.type;
 
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.AbstractUserPluginInstallMetadata;
-import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTargetTypeEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.commons.enumerate.ApiKeyModeEnum;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -33,7 +33,7 @@ public class McpUserPluginInstallMetadata extends AbstractUserPluginInstallMetad
     private String key;
 
     @Override
-    public PluginTargetTypeEnum getType() {
-        return PluginTargetTypeEnum.MCP;
+    public PluginTypeEnum getType() {
+        return PluginTypeEnum.MCP;
     }
 }

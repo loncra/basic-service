@@ -124,10 +124,7 @@ public class EnterpriseInvitationController {
             SecurityContext securityContext
     ) {
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        AuditAuthenticationSuccessDetails details = CastUtils.cast(token.getDetails());
-        String enterpriseId = details.getMetadata()
-                .get(PrincipalDetailsConstants.ENTERPRISE_ID_KEY)
-                .toString();
+        String enterpriseId = PrincipalDetailsConstants.getEnterpriseId(token);
         entity.setEnterpriseId(NumberUtils.toLong(enterpriseId));
         enterpriseInvitationService.save(entity);
         return RestResult.ofSuccess("保存成功", entity.getId());

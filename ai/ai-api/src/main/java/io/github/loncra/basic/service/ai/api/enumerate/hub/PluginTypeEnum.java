@@ -10,7 +10,7 @@ import lombok.Getter;
 
 @Getter
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
-public enum PluginTargetTypeEnum implements NameValueEnum<String> {
+public enum PluginTypeEnum implements NameValueEnum<String> {
 
     SKILL("技能", "skill", SkillUserPluginInstallMetadata.class),
 

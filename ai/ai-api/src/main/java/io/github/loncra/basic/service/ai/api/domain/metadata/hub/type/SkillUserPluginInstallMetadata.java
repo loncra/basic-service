@@ -1,8 +1,7 @@
 package io.github.loncra.basic.service.ai.api.domain.metadata.hub.type;
 
-import io.github.loncra.basic.service.ai.api.domain.metadata.hub.AbstractUserPluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.UpdatePolicyUserPluginInstallMetadata;
-import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTargetTypeEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.commons.enumerate.UpdatePolicyEnum;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -34,7 +33,7 @@ public class SkillUserPluginInstallMetadata extends UpdatePolicyUserPluginInstal
     private UpdatePolicyEnum updatePolicy;
 
     @Override
-    public PluginTargetTypeEnum getType() {
-        return PluginTargetTypeEnum.SKILL;
+    public PluginTypeEnum getType() {
+        return PluginTypeEnum.SKILL;
     }
 }

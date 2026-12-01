@@ -1,5 +1,6 @@
 package io.github.loncra.basic.service.ai.server.controller.agent;
 
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEnum;
 import io.github.loncra.basic.service.ai.server.domain.body.UserPluginInstallResult;
 import io.github.loncra.basic.service.ai.server.domain.body.UserPluginRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.body.UserPluginStatusRequestBody;
@@ -31,42 +32,41 @@ public class AgentHubController {
     public RestResult<List<UserPluginInstallResult>> install(
             @Valid
             @RequestBody
-            UserPluginRequestBody body,
+            List<UserPluginRequestBody> bodies,
             @CurrentSecurityContext
             SecurityContext securityContext,
             @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
             String deviceIdentified
     ) {
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        return RestResult.ofSuccess("安装成功", agentHubService.install(body, token, deviceIdentified));
+        return RestResult.ofSuccess("安装成功", agentHubService.install(bodies, token, deviceIdentified));
     }
 
     @PostMapping("my")
     @PreAuthorize("isFullyAuthenticated()")
     public List<UserPluginInstallResult> my(
-            @RequestParam(required = false)
-            String workspaceId,
             @CurrentSecurityContext
             SecurityContext securityContext,
             @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
             String deviceIdentified
     ) {
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        return agentHubService.findInstalls(token, deviceIdentified, workspaceId);
+        return agentHubService.findInstalls(token, deviceIdentified);
     }
 
-    @PutMapping("status")
+    @PutMapping("status/{id}")
     @OperationDataTrace("启用或禁用广场插件")
     @PreAuthorize("isFullyAuthenticated()")
     public RestResult<UserPluginInstallResult> updateStatus(
-            @Valid
-            @RequestBody
-            UserPluginStatusRequestBody body,
+            @PathVariable
+            String id,
+            @RequestParam
+            PluginInstallStatusEnum status,
             @CurrentSecurityContext
             SecurityContext securityContext
     ) {
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        return RestResult.ofSuccess("操作成功", agentHubService.updateInstallStatus(body, token));
+        return RestResult.ofSuccess("操作成功", agentHubService.updateInstallStatus(id, status, token));
     }
 
     @DeleteMapping

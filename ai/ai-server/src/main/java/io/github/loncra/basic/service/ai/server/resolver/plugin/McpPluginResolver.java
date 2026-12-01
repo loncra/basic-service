@@ -8,7 +8,7 @@ import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginPackageMe
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.type.McpUserPluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.mcp.AbstractMcpClientTransportMetadata;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEnum;
-import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTargetTypeEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiMcpPackageEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiUserPluginInstallEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentPluginInstructionContext;
@@ -47,8 +47,8 @@ public class McpPluginResolver extends AbstractPluginResolver {
     }
 
     @Override
-    public PluginTargetTypeEnum getTargetType() {
-        return PluginTargetTypeEnum.MCP;
+    public PluginTypeEnum getTargetType() {
+        return PluginTypeEnum.MCP;
     }
 
     @Override
