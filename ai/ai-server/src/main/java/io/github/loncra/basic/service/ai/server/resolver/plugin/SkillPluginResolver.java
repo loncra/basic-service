@@ -13,14 +13,14 @@ import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.skill.runtime.HarnessSkillEntry;
 import io.agentscope.harness.agent.skill.runtime.SkillCatalog;
 import io.agentscope.harness.agent.skill.runtime.SkillLoadTool;
-import io.github.loncra.basic.service.ai.api.domain.metadata.hub.AbstractUserPluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginPackageMetadata;
-import io.github.loncra.basic.service.ai.api.domain.metadata.hub.type.SkillUserPluginInstallMetadata;
+import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.AbstractUserPluginInstallSource;
+import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.UpdatePolicyUserPluginInstallSource;
+import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.UserPluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiSkillPackageEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiSkillReleaseEntity;
-import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiUserPluginInstallEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentPluginInstructionContext;
 import io.github.loncra.basic.service.ai.server.service.agent.UserPluginRuntimeContextSkillRepository;
 import io.github.loncra.basic.service.ai.server.service.hub.AiSkillPackageService;
@@ -55,7 +55,10 @@ public class SkillPluginResolver extends AbstractPluginResolver {
     }
 
     @Override
-    public void applyAgentPluginInstruction(AgentPluginInstructionContext context, List<InstructionMessageMetadata> hits) {
+    public void applyAgentPluginInstruction(
+            AgentPluginInstructionContext context,
+            List<InstructionMessageMetadata> hits
+    ) {
         try {
             applyInternal(context, hits);
         } catch (RuntimeException e) {
@@ -69,60 +72,60 @@ public class SkillPluginResolver extends AbstractPluginResolver {
     }
 
     @Override
-    public void applyAgentHubInstall(AiUserPluginInstallEntity entity, Map<String, Object> bodyMetadata) {
-        entity.setStatus(PluginInstallStatusEnum.ACTIVATED);
-        AbstractUserPluginInstallMetadata metadata = getAgentHubInstallMetadata(entity.getPackageId(), bodyMetadata);
-        entity.setMetadata(CastUtils.convertValue(metadata, CastUtils.MAP_TYPE_REFERENCE));
+    public void applyAgentHubInstall(UserPluginInstallMetadata userPluginInstall) {
+        userPluginInstall.setStatus(PluginInstallStatusEnum.ACTIVATED);
+        AbstractUserPluginInstallSource installMetadata = getAgentHubInstallMetadata(
+                userPluginInstall.getPackageId(),
+                userPluginInstall.getMetadata()
+        );
+        userPluginInstall.setMetadata(CastUtils.convertValue(installMetadata, CastUtils.MAP_TYPE_REFERENCE));
     }
 
     @Override
-    public AbstractUserPluginInstallMetadata getAgentHubInstallMetadata(Long packageId) {
+    public AbstractUserPluginInstallSource getAgentHubInstallMetadata(Long packageId) {
         return getAgentHubInstallMetadata(packageId, Map.of());
     }
 
     @Override
     public PluginPackageMetadata getPluginPackage(Long packageId) {
-        AiSkillPackageEntity entity = Objects.requireNonNull(aiSkillPackageService.get(packageId),"找不到 ID 为 [" + packageId + "] 的 [" + getTargetType() + "] 目录");
+        AiSkillPackageEntity entity = Objects.requireNonNull(aiSkillPackageService.get(packageId), "找不到 ID 为 [" + packageId + "] 的 [" + getTargetType() + "] 目录");
         assertHubReleased(entity, getTargetType() + " 目录 [" + entity.getPackageKey() + "]");
         return entity;
     }
 
     /**
-     * 按 bodyMetadata.releaseVersion 锁定版本；未指定时回退目录 latestVersion。
+     * 按 metadata.releaseVersion 锁定版本；未指定时回退目录 latestVersion。
      * 指定版本不存在或未启用直接报错，不静默回退最新。
      */
-    private AbstractUserPluginInstallMetadata getAgentHubInstallMetadata(Long packageId, Map<String, Object> bodyMetadata) {
+    private AbstractUserPluginInstallSource getAgentHubInstallMetadata(
+            Long packageId,
+            Map<String, Object> metadata
+    ) {
         AiSkillPackageEntity entity = CastUtils.cast(getPluginPackage(packageId));
         SystemException.isTrue(
                 StringUtils.isNotBlank(entity.getLatestVersion()),
                 () -> new ServiceException("Skill 目录 [" + entity.getPackageKey() + "] 尚未打包版本，不能安装")
         );
-        Object requested = Objects.isNull(bodyMetadata) ? null : bodyMetadata.get("releaseVersion");
-        String releaseVersion = StringUtils.isNotBlank(Objects.toString(requested, null))
-                ? Objects.toString(requested)
-                : entity.getLatestVersion();
-        return createSkillMetadata(entity, releaseVersion);
-    }
 
-    private SkillUserPluginInstallMetadata createSkillMetadata(AiSkillPackageEntity skillPackage, String releaseVersion) {
+        UpdatePolicyUserPluginInstallSource result = CastUtils.convertValue(metadata, UpdatePolicyUserPluginInstallSource.class);
+
         AiSkillReleaseEntity release = aiSkillReleaseService.lambdaQuery()
-                .eq(AiSkillReleaseEntity::getAiSkillPackageId, skillPackage.getId())
-                .eq(AiSkillReleaseEntity::getReleaseVersion, releaseVersion)
+                .eq(AiSkillReleaseEntity::getAiSkillPackageId, entity.getId())
+                .eq(AiSkillReleaseEntity::getReleaseVersion, result.getReleaseVersion())
                 .eq(AiSkillReleaseEntity::getEnabled, YesOrNo.Yes)
                 .one();
         SystemException.isTrue(
                 Objects.nonNull(release),
-                () -> new ServiceException("Skill 目录 [" + skillPackage.getPackageKey() + "] 找不到已启用的版本 [" + releaseVersion + "]")
+                () -> new ServiceException("Skill 目录 [" + entity.getPackageKey() + "] 找不到已启用的版本 [" + result.getReleaseVersion() + "]")
         );
-        SkillUserPluginInstallMetadata metadata = new SkillUserPluginInstallMetadata();
-        metadata.setReleaseId(release.getId());
-        metadata.setReleaseVersion(release.getReleaseVersion());
-        metadata.setContentHash(release.getContentHash());
-        metadata.setUpdatePolicy(skillPackage.getDefaultUpdatePolicy());
-        return metadata;
+
+        return result;
     }
 
-    private void applyInternal(AgentPluginInstructionContext context, List<InstructionMessageMetadata> hits) {
+    private void applyInternal(
+            AgentPluginInstructionContext context,
+            List<InstructionMessageMetadata> hits
+    ) {
         if (context == null || CollectionUtils.isEmpty(hits)) {
             return;
         }
@@ -180,7 +183,10 @@ public class SkillPluginResolver extends AbstractPluginResolver {
      * 等价本轮已 {@code load_skill_through_path(skillId, SKILL.md)}。
      * apply 早于 {@code onSystemPrompt}，需先用仓里的 skill 装一帧 {@link SkillCatalog}。
      */
-    private boolean invokeLoadSkillThroughPath(AgentPluginInstructionContext context, AgentSkill skill) {
+    private boolean invokeLoadSkillThroughPath(
+            AgentPluginInstructionContext context,
+            AgentSkill skill
+    ) {
         Toolkit toolkit = context.getToolkit();
         if (toolkit == null && context.getAgent() != null) {
             toolkit = context.getAgent().getToolkit();

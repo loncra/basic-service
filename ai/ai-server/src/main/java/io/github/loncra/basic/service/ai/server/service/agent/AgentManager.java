@@ -9,6 +9,7 @@ import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.ToolCallState;
 import io.agentscope.harness.agent.HarnessAgent;
+import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.server.config.StreamConfig;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatRequestBody;
@@ -24,7 +25,10 @@ import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgent
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.AgentStatusContentMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.CustomizeMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.ToolCallBlockContentMetadata;
-import io.github.loncra.basic.service.ai.server.enumerate.agent.*;
+import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusEnum;
+import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
+import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
+import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageRoleEnum;
 import io.github.loncra.basic.service.ai.server.interceptor.AgentStreamEventInterceptor;
 import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
 import io.github.loncra.basic.service.ai.server.resolver.AgentEventResolver;
@@ -41,8 +45,8 @@ import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.RestResult;
 import io.github.loncra.framework.commons.TimeProperties;
 import io.github.loncra.framework.commons.enumerate.NameEnum;
+import io.github.loncra.framework.commons.enumerate.ValueEnum;
 import io.github.loncra.framework.commons.exception.SystemException;
-import io.github.loncra.framework.commons.id.metadata.IdNameMetadata;
 import io.github.loncra.framework.commons.id.metadata.IdValueMetadata;
 import io.github.loncra.framework.commons.page.Page;
 import io.github.loncra.framework.commons.page.PageRequest;
@@ -153,14 +157,17 @@ public class AgentManager {
                 .toList();
     }
 
-    public String saveWorkspace(
-            ExecutionChannelEnum channel,
-            IdNameMetadata body,
-            OwnershipEnum ownership,
+    public String saveConversation(
+            AgentConversationEntity body,
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        if (OwnershipEnum.ENTERPRISE.equals(ownership)) {
+        Object channel = body.getMetadata().get(AgentChannelResolver.WORKSPACE_KIND_METADATA_KEY);
+        if (channel instanceof String value) {
+            channel = ValueEnum.ofEnum(ExecutionChannelEnum.class, value);
+        }
+
+        if (OwnershipEnum.ENTERPRISE.equals(body.getOwnership())) {
             SystemException.isTrue(
                     ExecutionChannelEnum.CLOUD.equals(channel),
                     "客户端通道的工作空间不能归属企业"
@@ -171,12 +178,10 @@ public class AgentManager {
             );
         }
 
-        AgentConversationEntity entity = getChannelResolver(channel).saveWorkspace(
+        AgentConversationEntity entity = getChannelResolver(CastUtils.cast(channel)).saveConversation(
                 body,
                 token,
-                deviceIdentified,
-                AgentConversationTypeEnum.CUSTOMIZE_WORKSPACE,
-                Objects.requireNonNullElse(ownership, OwnershipEnum.USER)
+                deviceIdentified
         );
 
         return entity.getId();

@@ -3,14 +3,14 @@ package io.github.loncra.basic.service.ai.server.resolver.plugin;
 import io.agentscope.core.tool.ToolGroup;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.core.tool.mcp.McpClientWrapper;
-import io.github.loncra.basic.service.ai.api.domain.metadata.hub.AbstractUserPluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginPackageMetadata;
-import io.github.loncra.basic.service.ai.api.domain.metadata.hub.type.McpUserPluginInstallMetadata;
+import io.github.loncra.basic.service.ai.api.domain.metadata.hub.type.McpUserPluginInstallSource;
 import io.github.loncra.basic.service.ai.api.domain.metadata.mcp.AbstractMcpClientTransportMetadata;
+import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.AbstractUserPluginInstallSource;
+import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.UserPluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiMcpPackageEntity;
-import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiUserPluginInstallEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentPluginInstructionContext;
 import io.github.loncra.basic.service.ai.server.service.hub.AiMcpPackageService;
 import io.github.loncra.basic.service.commons.domain.metadata.chat.InstructionMessageMetadata;
@@ -52,26 +52,38 @@ public class McpPluginResolver extends AbstractPluginResolver {
     }
 
     @Override
-    public void applyAgentHubInstall(AiUserPluginInstallEntity entity, Map<String, Object> bodyMetadata) {
-        entity.setStatus(PluginInstallStatusEnum.ACTIVATED);
-        AiMcpPackageEntity mcpEntity =  CastUtils.cast(getPluginPackage(entity.getPackageId()));
+    public void applyAgentHubInstall(UserPluginInstallMetadata userInstall) {
+        userInstall.setStatus(PluginInstallStatusEnum.ACTIVATED);
+        McpUserPluginInstallSource metadata = CastUtils.convertValue(userInstall.getMetadata(), McpUserPluginInstallSource.class);
+        if (!ApiKeyModeEnum.NONE.equals(metadata.getAuthMode())) {
+            userInstall.setStatus(PluginInstallStatusEnum.PENDING);
+        }
+        if (ApiKeyModeEnum.MANUAL.equals(metadata.getAuthMode())) {
+            AiMcpPackageEntity mcpEntity =  CastUtils.cast(getPluginPackage(userInstall.getPackageId()));
+            Map<String, Object> config = new LinkedHashMap<>();
+            metadata.getConfig().forEach(item -> config.put(item.getId(), item.getValue()));
+            AbstractMcpClientTransportMetadata transport = mcpEntity.obtainMetadata().obtainClientTransport(config);
+            aiMcpPackageService.createMcpClientWrapper(mcpEntity.getPackageKey(), transport)
+                    .ifPresent(mcp -> this.validMcpClientWrapper(mcp, userInstall, mcpEntity));
+        }
+        /*AiMcpPackageEntity mcpEntity =  CastUtils.cast(getPluginPackage(entity.getPackageId()));
         if (!ApiKeyModeEnum.NONE.equals(mcpEntity.getAuthMode())) {
             entity.setStatus(PluginInstallStatusEnum.PENDING);
         }
-        McpUserPluginInstallMetadata metadata =  createMcpMetadata(mcpEntity);
+        McpUserPluginInstallMetadata metadata = createMcpMetadata(mcpEntity);
         if (ApiKeyModeEnum.MANUAL.equals(mcpEntity.getAuthMode())) {
             metadata.getMetadata().putAll(bodyMetadata);
             AbstractMcpClientTransportMetadata transport = mcpEntity.obtainMetadata().obtainClientTransport(bodyMetadata);
             aiMcpPackageService.createMcpClientWrapper(mcpEntity.getPackageKey(), transport)
                     .ifPresent(mcp -> this.validMcpClientWrapper(mcp, entity, mcpEntity));
 
-        }
-        entity.setMetadata(CastUtils.convertValue(metadata, CastUtils.MAP_TYPE_REFERENCE));
+        }*/
+        userInstall.setMetadata(CastUtils.convertValue(metadata, CastUtils.MAP_TYPE_REFERENCE));
     }
 
     private void validMcpClientWrapper(
             McpClientWrapper mcpClientWrapper,
-            AiUserPluginInstallEntity entity,
+            UserPluginInstallMetadata entity,
             AiMcpPackageEntity mcpPackage
     ) {
         try (McpClientWrapper client = mcpClientWrapper) {
@@ -86,7 +98,8 @@ public class McpPluginResolver extends AbstractPluginResolver {
 
 
     @Override
-    public AbstractUserPluginInstallMetadata getAgentHubInstallMetadata(Long packageId) {
+    @Deprecated
+    public AbstractUserPluginInstallSource getAgentHubInstallMetadata(Long packageId) {
         AiMcpPackageEntity entity = CastUtils.cast(getPluginPackage(packageId));
         return createMcpMetadata(entity);
     }
@@ -98,8 +111,9 @@ public class McpPluginResolver extends AbstractPluginResolver {
         return mcpEntity;
     }
 
-    private McpUserPluginInstallMetadata createMcpMetadata(AiMcpPackageEntity mcpPackage) {
-        McpUserPluginInstallMetadata metadata = new McpUserPluginInstallMetadata();
+    @Deprecated
+    private McpUserPluginInstallSource createMcpMetadata(AiMcpPackageEntity mcpPackage) {
+        McpUserPluginInstallSource metadata = new McpUserPluginInstallSource();
         if (Objects.nonNull(mcpPackage.getAuthMode())) {
             metadata.setAuthMode(mcpPackage.getAuthMode());
         }

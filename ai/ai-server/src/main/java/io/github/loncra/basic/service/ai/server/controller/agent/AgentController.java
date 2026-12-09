@@ -1,21 +1,19 @@
 package io.github.loncra.basic.service.ai.server.controller.agent;
 
 
+import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatResponseBody;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentResumeRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
-import io.github.loncra.basic.service.ai.server.enumerate.agent.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.server.service.agent.AgentManager;
 import io.github.loncra.basic.service.auth.api.enumerate.ResourceTypeEnum;
-import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.HttpRequestParameterMapUtils;
 import io.github.loncra.framework.commons.RestResult;
-import io.github.loncra.framework.commons.id.metadata.IdNameMetadata;
 import io.github.loncra.framework.commons.id.metadata.IdValueMetadata;
 import io.github.loncra.framework.commons.page.Page;
 import io.github.loncra.framework.commons.page.PageRequest;
@@ -60,6 +58,7 @@ public class AgentController {
             @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
             String deviceIdentified
     ){
+
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
         return agentManager.chat(
                 body,
@@ -185,25 +184,19 @@ public class AgentController {
         );
     }
 
-    @OperationDataTrace("保存工作空间")
-    @PutMapping("conversation/{channel}")
-    public RestResult<String> saveWorkspace(
-            @PathVariable
-            ExecutionChannelEnum channel,
+    @OperationDataTrace("保存工作空间或会话")
+    @PutMapping("conversation")
+    public RestResult<String> saveConversation(
             @RequestBody
-            IdNameMetadata body,
-            @RequestParam(required = false)
-            OwnershipEnum ownership,
+            AgentConversationEntity body,
             @CurrentSecurityContext
             SecurityContext securityContext,
             @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
             String deviceIdentified
     ) {
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        String id = agentManager.saveWorkspace(
-                channel,
+        String id = agentManager.saveConversation(
                 body,
-                ownership,
                 token,
                 deviceIdentified
         );

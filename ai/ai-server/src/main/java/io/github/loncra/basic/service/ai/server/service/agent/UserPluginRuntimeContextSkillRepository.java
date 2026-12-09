@@ -5,22 +5,23 @@ import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.skill.AgentSkill;
 import io.agentscope.core.skill.repository.AgentSkillRepositoryInfo;
 import io.agentscope.core.skill.repository.RuntimeContextSkillRepository;
-import io.agentscope.core.skill.util.SkillUtil;
-import io.github.loncra.basic.service.ai.api.domain.metadata.hub.type.SkillUserPluginInstallMetadata;
+import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.UpdatePolicyUserPluginInstallSource;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
-import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiUserPluginInstallEntity;
+import io.github.loncra.basic.service.ai.server.domain.entity.plugin.AiUserPluginInstallEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
+import io.github.loncra.basic.service.ai.server.service.AiUserPluginInstallService;
 import io.github.loncra.basic.service.ai.server.service.hub.AiSkillReleaseService;
-import io.github.loncra.basic.service.ai.server.service.hub.AiUserPluginInstallService;
 import io.github.loncra.framework.commons.CastUtils;
-import io.github.loncra.framework.commons.id.metadata.IdValueMetadata;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Objects;
 
 
 @Data
@@ -52,7 +53,7 @@ public class UserPluginRuntimeContextSkillRepository implements RuntimeContextSk
         Object workspaceSkillIdsMetadata = workspace.getMetadata()
                 .getOrDefault(PluginTypeEnum.SKILL.toString().toLowerCase(), new LinkedList<>());
 
-        LinkedList<SkillUserPluginInstallMetadata> installs = CastUtils.convertValue(
+        LinkedList<UpdatePolicyUserPluginInstallSource> installs = CastUtils.convertValue(
                 workspaceSkillIdsMetadata, new TypeReference<>() {}
         );
 
@@ -60,21 +61,21 @@ public class UserPluginRuntimeContextSkillRepository implements RuntimeContextSk
                 PluginTypeEnum.SKILL,
                 executionMetadata.getToken()
         );
-        userInstalls.stream()
-                .map(s -> CastUtils.convertValue(s.getMetadata(), SkillUserPluginInstallMetadata.class))
-                .filter(releaseId -> installs.stream().noneMatch(s -> s.getReleaseId().equals(releaseId.getReleaseId())))
-                .forEach(installs::add);
+        /*userInstalls.stream()
+                .map(s -> CastUtils.convertValue(s.getMetadata(), UpdatePolicyUserPluginInstallMetadata.class))
+                .filter(releaseId -> installs.stream().noneMatch(s -> s.getReleaseVersion().equals(releaseId.getReleaseVersion())))
+                .forEach(installs::add);*/
 
         List<AgentSkill> result = new ArrayList<>();
-        for (SkillUserPluginInstallMetadata install : installs) {
+        /*for (UpdatePolicyUserPluginInstallMetadata install : installs) {
             // 安装时钉版的 releaseId（metadata.releaseId，安装流程已写入）→ 读内容
-            IdValueMetadata<Long, String> loaded = aiSkillReleaseService.loadSkill(install.getReleaseId());
+            IdValueMetadata<Long, String> loaded = aiSkillReleaseService.loadSkill(install.getReleaseVersion());
             Map<String, String> resources = new LinkedHashMap<>();
             loaded.getMetadata().forEach((key, value) -> resources.put(key, value.toString()));
             AgentSkill agentSkill = SkillUtil.createFrom(loaded.getValue(), resources, SOURCE);
 
             result.add(agentSkill);
-        }
+        }*/
         return result;
 
     }

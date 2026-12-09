@@ -1,4 +1,4 @@
-package io.github.loncra.basic.service.ai.api.domain.metadata;
+package io.github.loncra.basic.service.ai.api.domain.metadata.hub;
 
 import com.baomidou.mybatisplus.annotation.TableField;
 import io.github.loncra.framework.mybatis.handler.JacksonJsonTypeHandler;
@@ -12,7 +12,7 @@ import java.util.List;
 
 @Data
 @NoArgsConstructor
-public class BasicPluginMetadata implements Serializable {
+public class PluginMetadata implements Serializable {
 
     @Serial
     private static final long serialVersionUID = -8672651349574356975L;

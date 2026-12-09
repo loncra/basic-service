@@ -1,6 +1,6 @@
 package io.github.loncra.basic.service.ai.server.domain.metadata.agent;
 
-import io.github.loncra.basic.service.ai.server.enumerate.agent.ExecutionChannelEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;

@@ -1,7 +1,7 @@
 package io.github.loncra.basic.service.ai.server.service.hub;
 
 import io.agentscope.core.tool.mcp.McpClientWrapper;
-import io.github.loncra.basic.service.ai.api.domain.metadata.BasicPluginMetadata;
+import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginPackageMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.mcp.AbstractMcpClientTransportMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.mcp.type.McpClientSseTransportMetadata;
@@ -106,7 +106,7 @@ public class AiMcpPackageService extends BasicService<AiMcpPackageDao, AiMcpPack
             McpPackageMetadata mcpPackageMetadata = entity.obtainMetadata();
             NoCloseMcpClientWrapper noCloseMcpClientWrapper = new NoCloseMcpClientWrapper(
                     client,
-                    CastUtils.of(entity, BasicPluginMetadata.class),
+                    CastUtils.of(entity, PluginMetadata.class),
                     mcpPackageMetadata.getClarifyPolicies(),
                     entity.getDynamicActivation().toBoolean()
             );

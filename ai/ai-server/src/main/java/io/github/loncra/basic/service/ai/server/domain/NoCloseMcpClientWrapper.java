@@ -1,7 +1,7 @@
 package io.github.loncra.basic.service.ai.server.domain;
 
 import io.agentscope.core.tool.mcp.McpClientWrapper;
-import io.github.loncra.basic.service.ai.api.domain.metadata.BasicPluginMetadata;
+import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.clarify.McpClarifyToolPolicyMetadata;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.Getter;
@@ -18,14 +18,14 @@ public class NoCloseMcpClientWrapper extends McpClientWrapper {
     private final boolean dynamicActivation;
 
     @Getter
-    private final BasicPluginMetadata metadata;
+    private final PluginMetadata metadata;
 
     @Getter
     private final List<McpClarifyToolPolicyMetadata> toolClarifyPolicies;
 
     public NoCloseMcpClientWrapper(
             McpClientWrapper delegate,
-            BasicPluginMetadata metadata,
+            PluginMetadata metadata,
             List<McpClarifyToolPolicyMetadata> toolClarifyPolicies,
             boolean dynamicActivation
     ) {

@@ -1,30 +1,33 @@
 package io.github.loncra.basic.service.ai.server.service.agent;
 
+import io.github.loncra.basic.service.ai.api.domain.body.UserPluginInstallResponseBody;
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginPackageMetadata;
-import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEnum;
+import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.BasicPluginWorkspaceMetadata;
+import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.PluginInstallMetadata;
+import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.UserPluginInstallMetadata;
+import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.WorkspacePluginInstallMetadata;
+import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallWorkspaceScopeEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
-import io.github.loncra.basic.service.ai.server.domain.body.UserPluginInstallResult;
 import io.github.loncra.basic.service.ai.server.domain.body.UserPluginRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
-import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiUserPluginInstallEntity;
-import io.github.loncra.basic.service.ai.server.domain.entity.hub.WorkspacePluginInstallEntity;
-import io.github.loncra.basic.service.ai.server.domain.metadata.plugin.BasicUserPluginMetadata;
-import io.github.loncra.basic.service.ai.server.domain.metadata.plugin.UserPluginInstallMetadata;
+import io.github.loncra.basic.service.ai.server.domain.entity.plugin.AiUserPluginInstallEntity;
+import io.github.loncra.basic.service.ai.server.domain.entity.plugin.WorkspacePluginInstallEntity;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
-import io.github.loncra.basic.service.ai.server.enumerate.agent.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.server.resolver.AgentRecordStore;
 import io.github.loncra.basic.service.ai.server.resolver.PluginResolver;
 import io.github.loncra.basic.service.ai.server.resolver.channel.AbstractAgentChannelResolver;
-import io.github.loncra.basic.service.ai.server.service.hub.AiUserPluginInstallService;
+import io.github.loncra.basic.service.ai.server.service.AiUserPluginInstallService;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
 import io.github.loncra.basic.service.commons.service.SnowflakeIdGenerateService;
 import io.github.loncra.framework.commons.CastUtils;
+import io.github.loncra.framework.commons.RestResult;
 import io.github.loncra.framework.commons.enumerate.ValueEnum;
 import io.github.loncra.framework.commons.exception.ServiceException;
 import io.github.loncra.framework.commons.exception.SystemException;
+import io.github.loncra.framework.commons.id.metadata.IdNameValueMetadata;
 import io.github.loncra.framework.commons.id.metadata.IdValueMetadata;
 import io.github.loncra.framework.commons.tenant.holder.TenantContextHolder;
 import io.github.loncra.framework.idempotent.annotation.Concurrent;
@@ -32,7 +35,6 @@ import io.github.loncra.framework.spring.security.core.authentication.token.Audi
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
-import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,7 +75,7 @@ public class AgentHubService {
 
     @Transactional(rollbackFor = Exception.class)
     @Concurrent(value = "installPlugin:[#token.name]")
-    public List<UserPluginInstallResult> install(
+    public List<UserPluginInstallResponseBody> install(
             List<UserPluginRequestBody> bodies,
             AuditAuthenticationToken token,
             String deviceIdentified
@@ -83,7 +85,7 @@ public class AgentHubService {
                 .toList();
     }
 
-    private UserPluginInstallResult saveUserPluginInstall(
+    private UserPluginInstallResponseBody saveUserPluginInstall(
             AuditAuthenticationToken token,
             String deviceIdentified,
             UserPluginRequestBody body
@@ -97,33 +99,39 @@ public class AgentHubService {
         }
 
         PluginResolver pluginResolver = getPluginResolver(body.getType());
-        AiUserPluginInstallEntity entity = new AiUserPluginInstallEntity();
+        UserPluginInstallMetadata entity = CastUtils.of(body, UserPluginInstallMetadata.class);
         entity.setId(snowflakeIdGenerateService.generateSnowflakeId());
-        entity.setType(body.getType());
-        entity.setPackageId(body.getPackageId());
-        entity.setScope(body.getScope());
-        entity.setOwnership(body.getOwnership());
-        entity.setPrincipal(token.getName());
-        entity.setTenantId(currentTenantId(token));
-
-        if (MapUtils.isNotEmpty(body.getMetadata())) {
-            pluginResolver.applyAgentHubInstall(entity, body.getMetadata());
-        }
 
         cleanWorkspaceStaleInstalls(token, body, deviceIdentified);
-        if (PluginInstallWorkspaceScopeEnum.ALL.equals(body.getWorkspaceScope())) {
-            aiUserPluginInstallService.insert(entity);
-            return toResult(entity);
+        AiUserPluginInstallEntity orm = aiUserPluginInstallService.getByPrincipal(token, body);
+        if (Objects.nonNull(orm)) {
+            assertOwner(orm, token);
+            aiUserPluginInstallService.deleteByEntity(orm);
+        }
+
+        if (PluginInstallWorkspaceScopeEnum.ALL.equals(body.getScope())) {
+            AiUserPluginInstallEntity userPluginInstallEntity = CastUtils.of(entity, AiUserPluginInstallEntity.class);
+            userPluginInstallEntity.setPrincipal(token.getName());
+            userPluginInstallEntity.setTenantId(currentTenantId(token));
+
+            pluginResolver.applyAgentHubInstall(userPluginInstallEntity);
+            aiUserPluginInstallService.insert(userPluginInstallEntity);
+
+            return toResult(userPluginInstallEntity);
         } else {
             SystemException.isTrue(CollectionUtils.isNotEmpty(body.getWorkspaces()), () -> new ServiceException("指定工作空间数据不能为空"));
             if (StringUtils.isNotEmpty(body.getId())) {
                 aiUserPluginInstallService.deleteById(body.getId());
             }
-            for (IdValueMetadata<String, ExecutionChannelEnum> workspace : body.getWorkspaces()) {
+            for (BasicPluginWorkspaceMetadata workspace : body.getWorkspaces()) {
                 AgentConversationEntity workspaceEntity = loadWorkspace(workspace, token, deviceIdentified);
-                if (MapUtils.isNotEmpty(workspace.getMetadata())) {
-                    pluginResolver.applyAgentHubInstall(entity, workspace.getMetadata());
-                }
+                WorkspacePluginInstallMetadata userInstall = CastUtils.of(entity, WorkspacePluginInstallMetadata.class);
+                userInstall.setMetadata(workspace.getMetadata());
+                pluginResolver.applyAgentHubInstall(userInstall);
+                userInstall.setId(snowflakeIdGenerateService.generateSnowflakeId());
+                userInstall.setEnabled(workspace.getEnabled());
+
+                addWorkspacePluginInstall(workspaceEntity, userInstall);
                 agentManager.getChannelResolver(workspace.getValue())
                         .getAgentRecordStore()
                         .updateConversation(workspaceEntity, deviceIdentified);
@@ -136,7 +144,7 @@ public class AgentHubService {
 
     private void cleanWorkspaceStaleInstalls(
             AuditAuthenticationToken token,
-            BasicUserPluginMetadata entity,
+            PluginInstallMetadata entity,
             String deviceIdentified
     ) {
         List<AgentConversationEntity> workspaces = agentManager.findWorkspaces(token, deviceIdentified);
@@ -148,7 +156,7 @@ public class AgentHubService {
      * 指定范围移除所选工作空间 metadata 中的安装项。
      */
     @Transactional(rollbackFor = Exception.class)
-    @Concurrent(value = "installPlugin:[#token.name]:[#body.targetType]:[#body.packageId]:[#body.scope]")
+    @Concurrent(value = "installPlugin:[#token.name]")
     public void uninstall(
             UserPluginRequestBody body,
             AuditAuthenticationToken token,
@@ -156,35 +164,36 @@ public class AgentHubService {
     ) {
         OwnershipEnum scope = Objects.requireNonNullElse(body.getOwnership(), OwnershipEnum.USER);
 
-        if (PluginInstallWorkspaceScopeEnum.ALL.equals(body.getWorkspaceScope())) {
+        if (PluginInstallWorkspaceScopeEnum.ALL.equals(body.getScope())) {
             AiUserPluginInstallEntity entity = aiUserPluginInstallService.getByPrincipal(token, body);
             SystemException.isTrue(Objects.nonNull(entity), () -> new ServiceException("找不到 ID 为 [" + body.getPackageId() + "] 的 [" + body.getType().getName() + "] 插件安装"));
             assertOwner(entity, token);
             aiUserPluginInstallService.deleteByEntity(entity);
-        } else if (PluginInstallWorkspaceScopeEnum.SPECIFIED.equals(body.getWorkspaceScope())) {
+        } else if (PluginInstallWorkspaceScopeEnum.SPECIFIED.equals(body.getScope())) {
             if (OwnershipEnum.ENTERPRISE.equals(scope)) {
                 SystemException.isTrue(PrincipalDetailsConstants.isEnterpriseOwner(token), "仅企业管理员可以卸载企业插件");
             }
             for (IdValueMetadata<String, ExecutionChannelEnum> workspace : body.getWorkspaces()) {
                 AgentConversationEntity workspaceEntity = loadWorkspace(workspace, token, deviceIdentified);
-                AgentRecordStore agentRecordStore = agentManager.getChannelResolver(workspace.getValue()).getAgentRecordStore();
+                AgentRecordStore agentRecordStore = agentManager.getChannelResolver(workspace.getValue())
+                        .getAgentRecordStore();
                 if (!removeWorkspacePluginInstall(workspaceEntity, body)) {
                     continue;
                 }
                 agentRecordStore.updateConversation(workspaceEntity, deviceIdentified);
             }
         } else {
-            throw new SystemException("暂不支持 [" + body.getWorkspaceScope() + "] 的工作空间范围卸载插件");
+            throw new SystemException("暂不支持 [" + body.getScope() + "] 的工作空间范围卸载插件");
         }
 
     }
 
-    public List<UserPluginInstallResult> findInstalls(
+    public List<UserPluginInstallResponseBody> findInstalls(
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
 
-        List<UserPluginInstallResult> result = new LinkedList<>();
+        List<UserPluginInstallResponseBody> result = new LinkedList<>();
         aiUserPluginInstallService.findByPrincipal(token).stream()
                 .map(this::toResult)
                 .forEach(result::add);
@@ -203,13 +212,24 @@ public class AgentHubService {
                         .filter(s -> s.getUniqueIdentification().equals(install.getUniqueIdentification()))
                         .findFirst();
                 if (optional.isEmpty()) {
-                    specifiedUserPluginInstall = CastUtils.of(install, WorkspacePluginInstallEntity.class);
+                    specifiedUserPluginInstall = CastUtils.of(
+                            install,
+                            WorkspacePluginInstallEntity.class,
+                            RestResult.DEFAULT_METADATA_NAME
+                    );
                     specifiedList.add(specifiedUserPluginInstall);
                 } else {
                     specifiedUserPluginInstall = optional.get();
                 }
+                IdNameValueMetadata<String, ExecutionChannelEnum> idNameValueMetadata = workspace.toIdNameValueMetadata();
 
-                specifiedUserPluginInstall.getWorkspaces().add(workspace.toIdNameValueMetadata());
+                BasicPluginWorkspaceMetadata workspaceMetadata = new BasicPluginWorkspaceMetadata();
+                workspaceMetadata.setId(idNameValueMetadata.getId());
+                workspaceMetadata.setValue(idNameValueMetadata.getValue());
+                workspaceMetadata.setEnabled(install.getEnabled());
+                workspaceMetadata.setStatus(install.getStatus());
+                workspaceMetadata.setMetadata(install.getMetadata());
+                specifiedUserPluginInstall.getWorkspaces().add(workspaceMetadata);
             }
         }
 
@@ -226,7 +246,7 @@ public class AgentHubService {
         Object specificsObject = workspaceEntity.getMetadata().getOrDefault(WORKSPACE_PLUGIN_KEY, new LinkedList<>());
         List<Map<String, Object>> specifics = CastUtils.cast(specificsObject);
         return specifics.stream()
-                .map(m -> CastUtils.convertValue(m, UserPluginInstallMetadata.class))
+                .map(m -> CastUtils.convertValue(m, WorkspacePluginInstallMetadata.class))
                 .collect(Collectors.toCollection(LinkedList::new));
     }
 
@@ -251,17 +271,18 @@ public class AgentHubService {
         return workspaceEntity;
     }
 
-    private UserPluginInstallResult toResult(
-            UserPluginInstallMetadata pluginMetadata
+    private UserPluginInstallResponseBody toResult(
+            PluginInstallMetadata pluginInstallMetadata
     ) {
-        UserPluginInstallResult result = CastUtils.of(pluginMetadata, UserPluginInstallResult.class);
-        PluginPackageMetadata pluginPackage = getPluginResolver(pluginMetadata.getType()).getPluginPackage(pluginMetadata.getPackageId());
+        UserPluginInstallResponseBody result = new UserPluginInstallResponseBody();
+        PluginPackageMetadata pluginPackage = getPluginResolver(pluginInstallMetadata.getType()).getPluginPackage(pluginInstallMetadata.getPackageId());
         result.setPluginPackage(CastUtils.of(pluginPackage, PluginPackageMetadata.class));
+        result.setInstall(pluginInstallMetadata);
         return result;
     }
 
     public void removeWorkspacePluginInstall(
-            BasicUserPluginMetadata entity,
+            PluginInstallMetadata entity,
             AgentConversationEntity workspace,
             String deviceIdentified
     ) {
@@ -281,45 +302,31 @@ public class AgentHubService {
                 .updateConversation(workspace, deviceIdentified);
     }
 
-    private boolean addWorkspacePluginInstall(
+    private void addWorkspacePluginInstall(
             AgentConversationEntity workspaceEntity,
             UserPluginInstallMetadata pluginMetadata
     ) {
         List<UserPluginInstallMetadata> current = getWorkspacePluginInstall(workspaceEntity);
 
-        String id = UserPluginInstallResult.toUniqueIdentification(pluginMetadata);
-        current.removeIf(s -> s.getType().equals(pluginMetadata.getType()) && UserPluginInstallResult.toUniqueIdentification(s).equals(id));
+        String id = UserPluginInstallMetadata.toUniqueIdentification(pluginMetadata);
+        current.removeIf(s -> s.getType().equals(pluginMetadata.getType()) && UserPluginInstallMetadata.toUniqueIdentification(s).equals(id));
 
         current.add(pluginMetadata);
         workspaceEntity.getMetadata().put(WORKSPACE_PLUGIN_KEY, current);
-        return true;
     }
 
     private boolean removeWorkspacePluginInstall(
             AgentConversationEntity workspaceEntity,
-            BasicUserPluginMetadata entity
+            PluginInstallMetadata entity
     ) {
         List<UserPluginInstallMetadata> exists = getWorkspacePluginInstall(workspaceEntity);
         String id = entity.getUniqueIdentification();
-        boolean removed = exists.removeIf(m -> UserPluginInstallResult.toUniqueIdentification(m).equals(id));
+        boolean removed = exists.removeIf(m -> UserPluginInstallMetadata.toUniqueIdentification(m).equals(id));
         if (!removed) {
             return false;
         }
         workspaceEntity.getMetadata().put(WORKSPACE_PLUGIN_KEY, exists);
         return true;
-    }
-
-    public UserPluginInstallResult updateInstallStatus(
-            String id,
-            PluginInstallStatusEnum status,
-            AuditAuthenticationToken token
-    ) {
-
-        AiUserPluginInstallEntity entity = aiUserPluginInstallService.get(id);
-        assertOwner(entity, token);
-        entity.setStatus(status);
-        aiUserPluginInstallService.updateById(entity);
-        return toResult(entity);
     }
 
     private void assertOwner(AiUserPluginInstallEntity entity, AuditAuthenticationToken token) {

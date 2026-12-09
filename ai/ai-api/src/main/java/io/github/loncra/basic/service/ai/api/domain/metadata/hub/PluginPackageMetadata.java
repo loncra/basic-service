@@ -2,7 +2,6 @@ package io.github.loncra.basic.service.ai.api.domain.metadata.hub;
 
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.Version;
-import io.github.loncra.basic.service.ai.api.domain.metadata.BasicPluginMetadata;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PackageOriginEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PackageTypeEnum;
 import io.github.loncra.basic.service.commons.enumerate.DataStatusEnum;
@@ -21,7 +20,7 @@ import java.util.Map;
 @Data
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true)
-public class PluginPackageMetadata extends BasicPluginMetadata implements VersionEntity<Integer, Long> {
+public class PluginPackageMetadata extends PluginMetadata implements VersionEntity<Integer, Long> {
 
     @Serial
     private static final long serialVersionUID = 5559699264457221003L;

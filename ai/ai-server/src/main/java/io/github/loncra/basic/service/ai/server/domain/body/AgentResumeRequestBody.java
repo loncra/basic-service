@@ -1,6 +1,6 @@
 package io.github.loncra.basic.service.ai.server.domain.body;
 
-import io.github.loncra.basic.service.ai.server.enumerate.agent.ExecutionChannelEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;

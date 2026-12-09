@@ -38,13 +38,11 @@ import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTrut
 import io.github.loncra.basic.service.ai.server.service.ModelSettingService;
 import io.github.loncra.basic.service.ai.server.service.agent.UserPluginRuntimeContextSkillRepository;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
-import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.basic.service.commons.service.SnowflakeIdGenerateService;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.enumerate.basic.ExecuteStatus;
 import io.github.loncra.framework.commons.exception.SystemException;
 import io.github.loncra.framework.commons.id.IdEntity;
-import io.github.loncra.framework.commons.id.metadata.IdNameMetadata;
 import io.github.loncra.framework.commons.tree.TreeUtils;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import lombok.Setter;
@@ -160,13 +158,18 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
         AgentConversationEntity entity = getDefaultWorkspace(token, deviceIdentified);
 
         if (Objects.isNull(entity)) {
-            IdNameMetadata body = IdNameMetadata.of(StringUtils.EMPTY, conversationConfig.getDefaultWorkspaceName());
-            entity = saveWorkspace(
+            AgentConversationEntity body = buildBasicConversation(
+                    token.getName(),
+                    AgentConversationTypeEnum.DEFAULT_WORKSPACE
+            );
+            body.setId(null);
+            body.setName(conversationConfig.getDefaultWorkspaceName());
+            body.getMetadata().putAll(body.getMetadata());
+
+            entity = saveConversation(
                     body,
                     token,
-                    deviceIdentified,
-                    AgentConversationTypeEnum.DEFAULT_WORKSPACE,
-                    OwnershipEnum.USER
+                    deviceIdentified
             );
         }
 
@@ -184,18 +187,16 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
     }
 
     @Override
-    public AgentConversationEntity saveWorkspace(
-            IdNameMetadata body,
+    public AgentConversationEntity saveConversation(
+            AgentConversationEntity body,
             AuditAuthenticationToken token,
-            String deviceIdentified,
-            AgentConversationTypeEnum type,
-            OwnershipEnum ownership
+            String deviceIdentified
     ) {
         AgentConversationEntity entity;
         if (StringUtils.isEmpty(body.getId())) {
-            entity = buildBasicConversation(token.getName(), type);
+            entity = buildBasicConversation(token.getName(), body.getType());
             entity.setName(body.getName());
-            entity.setOwnership(Objects.requireNonNullElse(ownership, OwnershipEnum.USER));
+            entity.setOwnership(body.getOwnership());
             entity.getMetadata().putAll(body.getMetadata());
 
             preCreateWorkspace(entity, token, deviceIdentified);

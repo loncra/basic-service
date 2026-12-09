@@ -1,6 +1,6 @@
 package io.github.loncra.basic.service.ai.server.domain.metadata;
 
-import io.github.loncra.basic.service.ai.api.domain.metadata.IdPluginMetadata;
+import io.github.loncra.basic.service.ai.api.domain.metadata.hub.IdPluginMetadata;
 import io.modelcontextprotocol.spec.McpSchema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;

@@ -1,8 +1,8 @@
-package io.github.loncra.basic.service.ai.server.domain.entity.hub;
+package io.github.loncra.basic.service.ai.server.domain.entity.plugin;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.Version;
-import io.github.loncra.basic.service.ai.server.domain.metadata.plugin.UserPluginInstallMetadata;
+import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.UserPluginInstallMetadata;
 import io.github.loncra.framework.mybatis.plus.baisc.VersionEntity;
 import io.github.loncra.framework.security.audit.AuditPrincipal;
 import lombok.Data;
@@ -11,7 +11,6 @@ import lombok.NoArgsConstructor;
 import org.apache.ibatis.type.Alias;
 
 import java.io.Serial;
-import java.time.Instant;
 
 
 /**

@@ -1,7 +1,7 @@
-package io.github.loncra.basic.service.ai.server.dao.hub;
+package io.github.loncra.basic.service.ai.server.dao;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiUserPluginInstallEntity;
+import io.github.loncra.basic.service.ai.server.domain.entity.plugin.AiUserPluginInstallEntity;
 import org.apache.ibatis.annotations.Mapper;
 import org.springframework.stereotype.Repository;
 

@@ -1,4 +1,4 @@
-package io.github.loncra.basic.service.ai.server.enumerate.agent;
+package io.github.loncra.basic.service.ai.api.enumerate;
 
 import io.github.loncra.framework.commons.enumerate.NameValueEnum;
 import lombok.AccessLevel;

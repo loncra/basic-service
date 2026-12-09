@@ -1,4 +1,4 @@
-package io.github.loncra.basic.service.ai.api.domain.metadata;
+package io.github.loncra.basic.service.ai.api.domain.metadata.hub;
 
 import io.github.loncra.framework.commons.id.BasicIdentification;
 import lombok.Data;
@@ -10,7 +10,7 @@ import java.io.Serial;
 @Data
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true)
-public class IdPluginMetadata extends BasicPluginMetadata implements BasicIdentification<String> {
+public class IdPluginMetadata extends PluginMetadata implements BasicIdentification<String> {
 
     @Serial
     private static final long serialVersionUID = -29953968463075829L;
