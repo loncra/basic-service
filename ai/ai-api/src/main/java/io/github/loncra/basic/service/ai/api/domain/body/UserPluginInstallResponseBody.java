@@ -16,6 +16,6 @@ public class UserPluginInstallResponseBody implements Serializable {
 
     private PluginInstallMetadata install;
 
-    @JsonIgnoreProperties({"origin","status", "type", "category", "metadata"})
+    @JsonIgnoreProperties({"origin", "status", "type", "category"})
     private PluginPackageMetadata pluginPackage;
 }
