@@ -1,4 +1,4 @@
-package io.github.loncra.basic.service.ai.server.resolver.plugin;
+package io.github.loncra.basic.service.ai.server.resolver.skill;
 
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.message.ToolResultBlock;
@@ -22,6 +22,7 @@ import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiSkillPackageEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiSkillReleaseEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentPluginInstructionContext;
+import io.github.loncra.basic.service.ai.server.resolver.AbstractPluginResolver;
 import io.github.loncra.basic.service.ai.server.service.agent.UserPluginRuntimeContextSkillRepository;
 import io.github.loncra.basic.service.ai.server.service.hub.AiSkillPackageService;
 import io.github.loncra.basic.service.ai.server.service.hub.AiSkillReleaseService;

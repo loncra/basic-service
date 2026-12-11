@@ -1,24 +1,18 @@
 package io.github.loncra.basic.service.ai.server.service;
 
 import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
-import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.dao.AiUserPluginInstallDao;
 import io.github.loncra.basic.service.ai.server.domain.body.UserPluginRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.plugin.AiUserPluginInstallEntity;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
-import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
-import io.github.loncra.framework.commons.enumerate.basic.YesOrNo;
-import io.github.loncra.framework.commons.tenant.holder.TenantContextHolder;
 import io.github.loncra.framework.mybatis.plus.service.BasicService;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -52,8 +46,8 @@ public class AiUserPluginInstallService extends BasicService<AiUserPluginInstall
         LambdaQueryChainWrapper<AiUserPluginInstallEntity> query = lambdaQuery()
                 .eq(AiUserPluginInstallEntity::getOwnership, ownership);
         if (OwnershipEnum.ENTERPRISE.equals(ownership)) {
-            String enterpriseId = PrincipalDetailsConstants.getEnterpriseId(token);
-            query.eq(AiUserPluginInstallEntity::getTenantId, enterpriseId);
+            String tenantId = PrincipalDetailsConstants.getTenantId(token);
+            query.eq(AiUserPluginInstallEntity::getTenantId, tenantId);
         } else if (OwnershipEnum.USER.equals(ownership)) {
             query.eq(AiUserPluginInstallEntity::getPrincipal, token.getName());
         }
@@ -65,7 +59,7 @@ public class AiUserPluginInstallService extends BasicService<AiUserPluginInstall
         return query.list();
     }
 
-    public List<AiUserPluginInstallEntity> findActivatedInstalls(
+    /*public List<UserPluginInstallMetadata> findActivatedInstalls(
             PluginTypeEnum targetType,
             AuditAuthenticationToken token
     ) {
@@ -95,7 +89,7 @@ public class AiUserPluginInstallService extends BasicService<AiUserPluginInstall
 
         return effective.values().stream()
                 .toList();
-    }
+    }*/
 
     public AiUserPluginInstallEntity getByPrincipal(
             AuditAuthenticationToken token,
@@ -106,7 +100,8 @@ public class AiUserPluginInstallService extends BasicService<AiUserPluginInstall
                 .eq(AiUserPluginInstallEntity::getType, body.getType())
                 .eq(AiUserPluginInstallEntity::getPackageId, body.getPackageId());
         if (OwnershipEnum.ENTERPRISE.equals(body.getOwnership())) {
-            query.eq(AiUserPluginInstallEntity::getTenantId, PrincipalDetailsConstants.getEnterpriseId(token));
+            String tenantId = PrincipalDetailsConstants.getTenantId(token);
+            query.eq(AiUserPluginInstallEntity::getTenantId, tenantId);
         } else if (OwnershipEnum.USER.equals(body.getOwnership())) {
             query.eq(AiUserPluginInstallEntity::getPrincipal, token.getName());
         }

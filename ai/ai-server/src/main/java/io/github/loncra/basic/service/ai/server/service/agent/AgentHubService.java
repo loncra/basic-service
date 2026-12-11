@@ -8,6 +8,7 @@ import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.UserPluginIn
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.WorkspacePluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallWorkspaceScopeEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginOrderEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.body.UserPluginRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
@@ -117,7 +118,7 @@ public class AgentHubService {
             pluginResolver.applyAgentHubInstall(userPluginInstallEntity);
             aiUserPluginInstallService.insert(userPluginInstallEntity);
 
-            return toResult(userPluginInstallEntity);
+            return toResult(userPluginInstallEntity, OwnershipEnum.ENTERPRISE.equals(scope) ? PluginOrderEnum.ENTERPRISE.getValue() : PluginOrderEnum.USER.getValue());
         } else {
             SystemException.isTrue(CollectionUtils.isNotEmpty(body.getWorkspaces()), () -> new ServiceException("指定工作空间数据不能为空"));
             if (StringUtils.isNotEmpty(body.getId())) {
@@ -138,7 +139,7 @@ public class AgentHubService {
             }
             WorkspacePluginInstallEntity specifiedUserPluginInstall = CastUtils.of(entity, WorkspacePluginInstallEntity.class);
             specifiedUserPluginInstall.setWorkspaces(body.getWorkspaces());
-            return toResult(specifiedUserPluginInstall);
+            return toResult(specifiedUserPluginInstall, PluginOrderEnum.WORKSPACE.getValue());
         }
     }
 
@@ -195,8 +196,14 @@ public class AgentHubService {
 
         List<UserPluginInstallResponseBody> result = new LinkedList<>();
         aiUserPluginInstallService.findByPrincipal(token).stream()
-                .map(this::toResult)
+                .map(s -> toResult(s, PluginOrderEnum.USER.getValue()))
                 .forEach(result::add);
+
+        if (ResourceSourceEnum.ENTERPRISE_SOURCE_VALUE.equals(token.getType())) {
+            aiUserPluginInstallService.findByPrincipal(token, OwnershipEnum.ENTERPRISE, null).stream()
+                    .map(s -> toResult(s, PluginOrderEnum.ENTERPRISE.getValue()))
+                    .forEach(result::add);
+        }
 
         List<WorkspacePluginInstallEntity> specifiedList =new LinkedList<>();
 
@@ -234,7 +241,7 @@ public class AgentHubService {
         }
 
         specifiedList.stream()
-                .map(this::toResult)
+                .map(s -> toResult(s, PluginOrderEnum.WORKSPACE.getValue()))
                 .forEach(result::add);
 
         return result;
@@ -272,11 +279,13 @@ public class AgentHubService {
     }
 
     private UserPluginInstallResponseBody toResult(
-            PluginInstallMetadata pluginInstallMetadata
+            PluginInstallMetadata pluginInstallMetadata,
+            int order
     ) {
         UserPluginInstallResponseBody result = new UserPluginInstallResponseBody();
         PluginPackageMetadata pluginPackage = getPluginResolver(pluginInstallMetadata.getType()).getPluginPackage(pluginInstallMetadata.getPackageId());
         result.setPluginPackage(CastUtils.of(pluginPackage, PluginPackageMetadata.class));
+        result.setOrder(order);
         result.setInstall(pluginInstallMetadata);
         return result;
     }

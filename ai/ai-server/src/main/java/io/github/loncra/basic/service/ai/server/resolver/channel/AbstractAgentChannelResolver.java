@@ -350,10 +350,10 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
 
         if (conversation.getType() != AgentConversationTypeEnum.WORKSPACE_CONVERSATION) {
             String parentId = conversation.getId();
-            Map<String,Object> metadata = conversation.getMetadata();
+            //Map<String,Object> metadata = conversation.getMetadata();
             conversation = buildBasicConversation(token.getName(), AgentConversationTypeEnum.WORKSPACE_CONVERSATION);
             conversation.setParentId(parentId);
-            conversation.setMetadata(metadata);
+            //conversation.setMetadata(metadata);
             conversation.setLastModel(modelMetadata);
             conversation.setLastChatType(body.getType());
             conversation.setGenerateNameStatus(conversationConfig.isGenerateName() ? ExecuteStatus.Pending : ExecuteStatus.Success);

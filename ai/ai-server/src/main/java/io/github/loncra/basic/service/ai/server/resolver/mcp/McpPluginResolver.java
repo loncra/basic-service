@@ -1,4 +1,4 @@
-package io.github.loncra.basic.service.ai.server.resolver.plugin;
+package io.github.loncra.basic.service.ai.server.resolver.mcp;
 
 import io.agentscope.core.tool.ToolGroup;
 import io.agentscope.core.tool.Toolkit;
@@ -12,6 +12,7 @@ import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEn
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiMcpPackageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentPluginInstructionContext;
+import io.github.loncra.basic.service.ai.server.resolver.AbstractPluginResolver;
 import io.github.loncra.basic.service.ai.server.service.hub.AiMcpPackageService;
 import io.github.loncra.basic.service.commons.domain.metadata.chat.InstructionMessageMetadata;
 import io.github.loncra.basic.service.commons.enumerate.ApiKeyModeEnum;

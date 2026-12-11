@@ -112,7 +112,7 @@ public class EnterpriseMemberEntity extends AbstractBasicSystemUser implements P
             result.putAll(personalUser.toPrincipalMetadata());
         }
         result.put(PrincipalDetailsConstants.PRINCIPAL_KEY, principal);
-        result.put(PrincipalDetailsConstants.ENTERPRISE_ID_KEY, enterpriseId);
+        //result.put(PrincipalDetailsConstants.ENTERPRISE_ID_KEY, enterpriseId);
         result.put(TenantEntity.TENANT_ID_FIELD, getTenantId());
         return result;
     }

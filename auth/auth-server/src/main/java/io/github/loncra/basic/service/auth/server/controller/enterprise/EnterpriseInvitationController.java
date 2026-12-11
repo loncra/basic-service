@@ -10,13 +10,13 @@ import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.RestResult;
 import io.github.loncra.framework.commons.id.IdEntity;
+import io.github.loncra.framework.commons.id.metadata.IdNameMetadata;
 import io.github.loncra.framework.commons.page.Page;
 import io.github.loncra.framework.commons.page.PageRequest;
 import io.github.loncra.framework.commons.page.TotalPage;
 import io.github.loncra.framework.security.plugin.Plugin;
 import io.github.loncra.framework.spring.security.core.audit.OperationDataTrace;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
-import io.github.loncra.framework.spring.security.core.entity.AuditAuthenticationSuccessDetails;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -124,8 +124,8 @@ public class EnterpriseInvitationController {
             SecurityContext securityContext
     ) {
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        String enterpriseId = PrincipalDetailsConstants.getEnterpriseId(token);
-        entity.setEnterpriseId(NumberUtils.toLong(enterpriseId));
+        IdNameMetadata enterprise = PrincipalDetailsConstants.getEnterprise(token);
+        entity.setEnterpriseId(NumberUtils.toLong(enterprise.getId()));
         enterpriseInvitationService.save(entity);
         return RestResult.ofSuccess("保存成功", entity.getId());
     }

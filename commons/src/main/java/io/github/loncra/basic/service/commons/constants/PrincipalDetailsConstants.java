@@ -2,6 +2,8 @@ package io.github.loncra.basic.service.commons.constants;
 
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.exception.SystemException;
+import io.github.loncra.framework.commons.id.metadata.IdNameMetadata;
+import io.github.loncra.framework.commons.tenant.TenantEntity;
 import io.github.loncra.framework.security.audit.AuditPrincipal;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import io.github.loncra.framework.spring.security.core.entity.AuditAuthenticationSuccessDetails;
@@ -82,7 +84,7 @@ public interface PrincipalDetailsConstants {
 
     String ENTERPRISE_KEY = "enterprise";
 
-    String ENTERPRISE_ID_KEY = "enterpriseId";
+    //String ENTERPRISE_ID_KEY = "enterpriseId";
 
     String TERMINAL_KEY = "terminal";
 
@@ -187,10 +189,20 @@ public interface PrincipalDetailsConstants {
         return details.getMetadata().get(TERMINAL_KEY).toString();
     }
 
-    static String getEnterpriseId(AuditAuthenticationToken token) {
+    static IdNameMetadata getEnterprise(AuditAuthenticationToken token) {
+        AuditAuthenticationSuccessDetails details = CastUtils.cast(token.getDetails());
+        return CastUtils.convertValue(details.getMetadata().get(ENTERPRISE_KEY), IdNameMetadata.class);
+    }
+
+    static String getTenantId(AuditAuthenticationToken token) {
+        AuditAuthenticationSuccessDetails details = CastUtils.cast(token.getDetails());
+        return details.getMetadata().get(TenantEntity.TENANT_ID_FIELD).toString();
+    }
+
+    /*static String getEnterpriseId(AuditAuthenticationToken token) {
         AuditAuthenticationSuccessDetails details = CastUtils.cast(token.getDetails());
         return details.getMetadata()
                 .get(PrincipalDetailsConstants.ENTERPRISE_ID_KEY)
                 .toString();
-    }
+    }*/
 }
