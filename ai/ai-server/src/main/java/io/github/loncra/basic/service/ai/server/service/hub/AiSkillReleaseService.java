@@ -1,7 +1,6 @@
 package io.github.loncra.basic.service.ai.server.service.hub;
 
 import io.agentscope.core.agent.RuntimeContext;
-import io.agentscope.core.skill.util.SkillUtil;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
 import io.agentscope.harness.agent.filesystem.model.FileInfo;
 import io.agentscope.harness.agent.filesystem.model.GlobResult;
@@ -63,24 +62,18 @@ public class AiSkillReleaseService extends BasicService<AiSkillReleaseDao, AiSki
                 .list();
     }
 
+    public AiSkillReleaseEntity getByPackageIdAndVersion(Long packageId, String version) {
+        return lambdaQuery().eq(AiSkillReleaseEntity::getAiSkillPackageId, packageId).eq(AiSkillReleaseEntity::getReleaseVersion, version).one();
+    }
+
     public String getStorePath() {
         return skillConfig.getReleasePath();
     }
 
-    /**
-     * 按 release 主键读取快照内容，构造 agentScope 技能。
-     *
-     * <p>落盘布局：{@code <releasePath>/<packageId>/<version>/<相对路径>}（版本号取自
-     * release 实体的 {@code releaseVersion}）；SKILL.md 的 YAML frontmatter
-     * （name/description 必填）由 {@link SkillUtil#createFrom} 解析，其余文件作为技能资源内嵌。
-     *
-     * @param releaseId 版本主键
-     * @return 构造完成的技能
-     */
-    public IdValueMetadata<Long, String> loadSkill(Long releaseId) {
-        AiSkillReleaseEntity release = get(releaseId);
-        SystemException.isTrue(Objects.nonNull(release), () -> new ServiceException("Skill 版本不存在: " + releaseId));
-        SystemException.isTrue(YesOrNo.Yes.equals(release.getEnabled()), () -> new ServiceException("Skill 版本已停用: " + releaseId));
+    public IdValueMetadata<Long, String> loadSkill(Long packageId, String version) {
+        AiSkillReleaseEntity release = getByPackageIdAndVersion(packageId, version);
+        SystemException.isTrue(Objects.nonNull(release), () -> new ServiceException("ID 为 [" + packageId + "] Skill 不存在 [" + version + "] 版本"));
+        SystemException.isTrue(YesOrNo.Yes.equals(release.getEnabled()), () -> new ServiceException("ID 为 [" + packageId + "] Skill [" + version + "] 版本未启用"));
 
         AbstractFilesystem filesystem = getSourceOfTruthFileSystem();
         String releasePrefix = String.join(
@@ -112,9 +105,9 @@ public class AiSkillReleaseService extends BasicService<AiSkillReleaseDao, AiSki
         }
         SystemException.isTrue(
                 StringUtils.isNotBlank(skillContent),
-                () -> new ServiceException("Skill 版本缺少 " + skillConfig.getFilename() + ": " + releaseId)
+                () -> new ServiceException("Skill 版本缺少 " + skillConfig.getFilename() + ": " + release.getId())
         );
-        IdValueMetadata<Long, String> metadata = IdValueMetadata.of(releaseId, skillContent);
+        IdValueMetadata<Long, String> metadata = IdValueMetadata.of(release.getId(), skillContent);
         metadata.setMetadata(resources);
         return metadata;
     }

@@ -303,10 +303,9 @@ public class AgentManager {
             }
         }
 
-        ReactorContextUtils.captureContext(flux)
+        ReactorContextUtils.captureContext(flux, Map.of(AgentExecutionMetadata.class, execution))
                 .subscribe(
-                        s -> {
-                        },
+                        s -> {},
                         error -> onError(error, execution)
                                 .doOnNext(s -> publishStreamEvent(s, assistant, null))
                                 .subscribe()

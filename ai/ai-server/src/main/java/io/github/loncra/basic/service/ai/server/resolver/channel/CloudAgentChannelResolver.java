@@ -101,8 +101,10 @@ public class CloudAgentChannelResolver extends AbstractAgentChannelResolver {
     }
 
     private String cloudWorkspaceDir(AgentConversationEntity workspace) {
-        return SourceOfTruthFileSystemFactory.workspaceDirectory(
-                Path.of(aiAppConfig.getWorkspace().getPath()), workspace.getId()).toString();
+        Path base = Path.of(aiAppConfig.getWorkspace().getPath()).toAbsolutePath().normalize();
+        return SourceOfTruthFileSystemFactory.workspaceDirectory(base, workspace.getId()).toString();
+        /*return SourceOfTruthFileSystemFactory.workspaceDirectory(
+                Path.of(aiAppConfig.getWorkspace().getPath()), workspace.getId()).toString();*/
     }
 
     private String resolveWorkspacePath(AgentConversationEntity workspace) {
