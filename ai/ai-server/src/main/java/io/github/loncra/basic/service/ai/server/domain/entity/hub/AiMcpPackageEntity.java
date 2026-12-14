@@ -36,6 +36,10 @@ public class AiMcpPackageEntity extends PluginPackageMetadata {
 
     public static final String CLIENT_FIELD = "client";
 
+    public static final String AUTH_CONFIG_KEY = "authConfig";
+
+    public static final String POSITION_KEY = "position";
+
     /**
      * 认证模式: 10. OAuth, 20. apiKey
      */

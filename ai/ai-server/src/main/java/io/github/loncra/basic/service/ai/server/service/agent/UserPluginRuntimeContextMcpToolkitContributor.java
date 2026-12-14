@@ -3,6 +3,7 @@ package io.github.loncra.basic.service.ai.server.service.agent;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.core.tool.mcp.McpClientWrapper;
 import io.github.loncra.basic.service.ai.api.domain.body.UserPluginInstallResponseBody;
+import io.github.loncra.basic.service.ai.api.domain.metadata.hub.type.McpUserPluginInstallSource;
 import io.github.loncra.basic.service.ai.api.domain.metadata.mcp.AbstractMcpClientTransportMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.BasicPluginWorkspaceMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.PluginInstallMetadata;
@@ -16,17 +17,17 @@ import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecu
 import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
 import io.github.loncra.basic.service.ai.server.resolver.AgentToolkitContributor;
 import io.github.loncra.basic.service.ai.server.service.hub.AiMcpPackageService;
+import io.github.loncra.basic.service.commons.enumerate.ApiKeyModeEnum;
 import io.github.loncra.framework.commons.CastUtils;
+import io.github.loncra.framework.commons.exception.SystemException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
+import java.util.*;
 
 @Slf4j
 @Component
@@ -110,6 +111,7 @@ public class UserPluginRuntimeContextMcpToolkitContributor implements AgentToolk
                 if (!install.getEnabled().toBoolean() || !PluginInstallStatusEnum.ACTIVATED.equals(install.getStatus())) {
                     continue;
                 }
+
                 mcpClientWrapper = getMcpClientWrapper(mcpPackage, install.getMetadata());
                 if (Objects.isNull(mcpClientWrapper)) {
                     continue;
@@ -136,9 +138,18 @@ public class UserPluginRuntimeContextMcpToolkitContributor implements AgentToolk
 
     private @Nullable McpClientWrapper getMcpClientWrapper(
             AiMcpPackageEntity mcpPackage,
-            Map<String, Object> workspaceMetadata
+            Map<String, Object> sourceMap
     ) {
-        AbstractMcpClientTransportMetadata metadata = mcpPackage.obtainMetadata().obtainClientTransport(workspaceMetadata);
+        McpUserPluginInstallSource source = CastUtils.convertValue(sourceMap, McpUserPluginInstallSource.class);
+        Map<String, Object> config = new LinkedHashMap<>();
+
+        if (!ApiKeyModeEnum.NONE.equals(mcpPackage.getAuthMode())) {
+            Map<String, Object> autConfig = CastUtils.convertValue(mcpPackage.getMetadata().get(AiMcpPackageEntity.AUTH_CONFIG_KEY), CastUtils.MAP_TYPE_REFERENCE);
+            String position = autConfig.getOrDefault(AiMcpPackageEntity.POSITION_KEY, StringUtils.EMPTY).toString();
+            SystemException.isTrue(StringUtils.isNotEmpty(position), "mcp认证配置中 position 不能为空");
+            config.put(position, source.getConfig());
+        }
+        AbstractMcpClientTransportMetadata metadata = mcpPackage.obtainMetadata().obtainClientTransport(config);
         Optional<McpClientWrapper> mcpClientOptional = aiMcpPackageService.createMcpClientWrapper(mcpPackage.getPackageKey(), metadata);
         return mcpClientOptional.orElse(null);
     }

@@ -90,13 +90,13 @@ public class UserPluginRuntimeContextSkillRepository implements RuntimeContextSk
                 loaded = aiSkillReleaseService.loadSkill(body.getPluginPackage().getId(), source.getReleaseVersion());
                 if (log.isDebugEnabled()) {
                     String workspaceName = "[" + workspace.getOwnership().getName() + "]" +workspace.getName() + "(" + workspace.getOwnership().getName() + ")";
-                    log.debug("加载工作空间 {} ID 为 {} 的 skill  {} 版本内容: {}", workspaceName, body.getPluginPackage().getId(), source.getReleaseVersion(), loaded.getValue());
+                    log.debug("加载工作空间 {} ID 为 {} 的 skill {} 版本", workspaceName, body.getPluginPackage().getPackageKey(), source.getReleaseVersion());
                 }
             } else if (body.getInstall() instanceof AiUserPluginInstallEntity aiUserPluginInstallEntity && aiUserPluginInstallEntity.getEnabled().toBoolean()) {
                 UpdatePolicyUserPluginInstallSource source = aiUserPluginInstallEntity.obtainMetadata();
                 loaded = aiSkillReleaseService.loadSkill(body.getPluginPackage().getId(), source.getReleaseVersion());
                 if (log.isDebugEnabled()) {
-                    log.debug("加载 {} ID 为 {} 的 skill  {} 版本内容: {}", body.getInstall().getScope().getName(), body.getPluginPackage().getId(), source.getReleaseVersion(), loaded.getValue());
+                    log.debug("加载 {} ID 为 {} 的 skill {} 版本", body.getInstall().getScope().getName(), body.getPluginPackage().getPackageKey(), source.getReleaseVersion());
                 }
             } else {
                 continue;
