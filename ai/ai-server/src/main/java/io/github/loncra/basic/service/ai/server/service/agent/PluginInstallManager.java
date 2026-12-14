@@ -7,6 +7,7 @@ import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.PluginInstal
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.UserPluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.WorkspacePluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginOrderEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
@@ -44,7 +45,10 @@ public class PluginInstallManager {
                 .orElseThrow(() -> new SystemException("找不到类型为 [" + targetType + "] 的插件解析器"));
     }
 
-    public List<PluginInstallMetadata> findAiUserPluginInstalls(AuditAuthenticationToken token, PluginTypeEnum type) {
+    public List<PluginInstallMetadata> findAiUserPluginInstalls(
+            AuditAuthenticationToken token,
+            PluginTypeEnum type
+    ) {
         List<PluginInstallMetadata> pluginInstalls = new LinkedList<>(aiUserPluginInstallService.findByPrincipal(token, OwnershipEnum.USER, type));
 
         if (ResourceSourceEnum.ENTERPRISE_SOURCE_VALUE.equals(token.getType())) {
@@ -161,5 +165,41 @@ public class PluginInstallManager {
         }
         workspaceEntity.getMetadata().put(PluginInstallManager.WORKSPACE_PLUGIN_KEY, exists);
         return true;
+    }
+
+    public List<UserPluginInstallResponseBody> groupByPackageId(List<UserPluginInstallResponseBody> results) {
+        // 按 packageId 分组，同一插件只保留 order 最大的安装记录（工作空间 > 企业 > 用户）
+        Map<Long, UserPluginInstallResponseBody> effective = new LinkedHashMap<>();
+        for (UserPluginInstallResponseBody body : results) {
+            if (Objects.isNull(body.getPluginPackage())) {
+                continue;
+            }
+            Long packageId = body.getPluginPackage().getId();
+            UserPluginInstallResponseBody current = effective.get(packageId);
+            if (Objects.isNull(current) || body.getOrder() > current.getOrder()) {
+                effective.put(packageId, body);
+            }
+        }
+
+        return new LinkedList<>(effective.values());
+    }
+
+    public BasicPluginWorkspaceMetadata getAvailableBasicPluginWorkspaceMetadata(
+            WorkspacePluginInstallEntity workspacePluginInstallEntity,
+            AgentConversationEntity workspace
+    ) {
+        Optional<BasicPluginWorkspaceMetadata> optional = workspacePluginInstallEntity.getWorkspaces()
+                .stream()
+                .filter(s -> s.getId().equals(workspace.getId()))
+                .findFirst();
+        if (optional.isEmpty()) {
+            return null;
+        }
+        BasicPluginWorkspaceMetadata workspaceMetadata = optional.get();
+        if (!workspaceMetadata.getEnabled().toBoolean() || !PluginInstallStatusEnum.ACTIVATED.equals(workspaceMetadata.getStatus())) {
+            return null;
+        }
+
+        return workspaceMetadata;
     }
 }

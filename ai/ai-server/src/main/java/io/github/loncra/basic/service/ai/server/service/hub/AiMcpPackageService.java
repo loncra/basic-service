@@ -153,7 +153,7 @@ public class AiMcpPackageService extends BasicService<AiMcpPackageDao, AiMcpPack
         }
         McpClientWrapper client = optional.get();
         initializeClient(client, mcpPackage.getInitializeTimeout());
-        client.listTools();
+        client.listTools().block();
         return client;
     }
 

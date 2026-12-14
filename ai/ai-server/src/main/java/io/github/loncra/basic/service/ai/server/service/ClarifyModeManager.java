@@ -8,7 +8,9 @@ import io.agentscope.core.tool.Toolkit;
 import io.github.loncra.basic.service.ai.api.enumerate.ClarifyModeStatusEnum;
 import io.github.loncra.basic.service.ai.server.config.AiAppConfig;
 import io.github.loncra.basic.service.ai.server.domain.ClarifyModeContextState;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.clarify.McpClarifyToolPolicyMetadata;
+import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
 import io.github.loncra.basic.service.ai.server.resolver.AgentToolkitContributor;
 import io.github.loncra.basic.service.ai.server.service.hub.AiMcpPackageService;
 import io.github.loncra.framework.commons.exception.SystemException;
@@ -112,7 +114,10 @@ public class ClarifyModeManager implements AgentToolkitContributor {
     /**
      * Exits plan mode (back to BUILD). Idempotent. Keeps {@code currentPlanFile} for reference.
      */
-    public void exit(AgentState state, AgentStateStore agentStateStore) {
+    public void exit(
+            AgentState state,
+            AgentStateStore agentStateStore
+    ) {
         ClarifyModeContextState ctx = getOrCreateClarifyModeContextState(state.getUserId(), state.getSessionId(), agentStateStore);
         ctx.setStatus(ClarifyModeStatusEnum.DONE);
         agentStateStore.save(state.getUserId(), state.getSessionId(), STATE_KEY, ctx);
@@ -126,7 +131,10 @@ public class ClarifyModeManager implements AgentToolkitContributor {
                     Gated MCP tools stay blocked until this succeeds. After success, call the gated tool in this turn.
                     """
     )
-    public String exitTool(AgentState state, AgentStateStore agentStateStore) {
+    public String exitTool(
+            AgentState state,
+            AgentStateStore agentStateStore
+    ) {
         SystemException.isTrue(Objects.nonNull(state), "Error: agent state unavailable.");
         ClarifyModeContextState ctx =
                 getOrCreateClarifyModeContextState(state.getUserId(), state.getSessionId(), agentStateStore);
@@ -204,7 +212,11 @@ public class ClarifyModeManager implements AgentToolkitContributor {
     }
 
     @Override
-    public void contribute(Toolkit toolkit) {
+    public void contribute(
+            Toolkit toolkit,
+            AgentExecutionMetadata execution,
+            AgentChannelResolver agentChannelResolver
+    ) {
         toolkit.registerTool(this);
     }
 }

@@ -6,8 +6,10 @@ import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.ToolCallState;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.middleware.MiddlewareBase;
+import io.agentscope.core.model.Model;
 import io.agentscope.core.state.AgentState;
 import io.agentscope.core.state.AgentStateStore;
+import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
@@ -24,7 +26,6 @@ import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecu
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.ToolCallBlockContentMetadata;
-import io.github.loncra.basic.service.ai.server.domain.metadata.model.ModelResolverMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatTypeEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
@@ -32,6 +33,7 @@ import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageRole
 import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
 import io.github.loncra.basic.service.ai.server.resolver.AgentRecordStore;
 import io.github.loncra.basic.service.ai.server.resolver.AgentSseStreamPublishResolver;
+import io.github.loncra.basic.service.ai.server.resolver.AgentToolkitContributor;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.FilesystemAgentRecordStore;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.FilesystemAgentStateStore;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFileSystemFactory;
@@ -62,6 +64,8 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
     protected SourceOfTruthFileSystemFactory sourceOfTruthFileSystemFactory;
 
     protected List<MiddlewareBase> middlewares;
+
+    protected List<AgentToolkitContributor> agentToolkitContributors;
 
     protected AgentSseStreamPublishResolver agentSseStreamPublishResolver;
 
@@ -222,16 +226,20 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
     @Override
     public HarnessAgent createHarnessAgent(AgentExecutionMetadata execution) {
 
-        ModelResolverMetadata modelResolverMetadata = modelSettingService.getModelMetadata(
+        Model model = modelSettingService.getModel(
                 execution.getAssistantMessage().getModel(),
                 execution.getUserMessage().getMetadata()
         );
 
+        Toolkit toolkit = new Toolkit();
+        toolkit.registerMetaTool();
+        agentToolkitContributors.forEach(s -> s.contribute(toolkit, execution, this));
+
         HarnessAgent.Builder builder = HarnessAgent.builder()
                 .name(AiAppConfig.DEFAULT_AGENT_NAME)
                 .sysPrompt(aiAppConfig.getSystemPrompt())
-                .model(modelResolverMetadata.getModel())
-                .toolkit(modelResolverMetadata.getToolkit())
+                .model(model)
+                .toolkit(toolkit)
                 .enableMetaTool(true)
                 .stateStore(getAgentStateStore(execution))
                 .compaction(aiAppConfig.toCompactionConfig())

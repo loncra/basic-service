@@ -29,12 +29,6 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class AiUserPluginInstallService extends BasicService<AiUserPluginInstallDao, AiUserPluginInstallEntity> {
 
-    public List<AiUserPluginInstallEntity> findByPrincipal(
-            AuditAuthenticationToken token
-    ) {
-        return findByPrincipal(token, OwnershipEnum.USER, null);
-    }
-
     /**
      * 按归属查未禁用的安装行：个人 = principal 维度（仅本人）；企业 = tenantId 维度（对全体成员可见）
      */
@@ -58,38 +52,6 @@ public class AiUserPluginInstallService extends BasicService<AiUserPluginInstall
 
         return query.list();
     }
-
-    /*public List<UserPluginInstallMetadata> findActivatedInstalls(
-            PluginTypeEnum targetType,
-            AuditAuthenticationToken token
-    ) {
-        Map<String, AiUserPluginInstallEntity> effective = new LinkedHashMap<>();
-
-        if (ResourceSourceEnum.ENTERPRISE_SOURCE_VALUE.equals(token.getType())) {
-            LambdaQueryChainWrapper<AiUserPluginInstallEntity> query = lambdaQuery()
-                    .eq(AiUserPluginInstallEntity::getStatus, PluginInstallStatusEnum.ACTIVATED)
-                    .eq(AiUserPluginInstallEntity::getTenantId, TenantContextHolder.get().getId())
-                    .eq(AiUserPluginInstallEntity::getOwnership, OwnershipEnum.ENTERPRISE);
-            if (Objects.nonNull(targetType)) {
-                query.eq(AiUserPluginInstallEntity::getType, targetType);
-            }
-            query.list()
-                    .forEach(s -> effective.put(s.getPackageId().toString(), s));
-        }
-
-        LambdaQueryChainWrapper<AiUserPluginInstallEntity> query = lambdaQuery()
-                .eq(AiUserPluginInstallEntity::getEnabled, YesOrNo.Yes.getValue())
-                .eq(AiUserPluginInstallEntity::getOwnership, OwnershipEnum.USER)
-                .eq(AiUserPluginInstallEntity::getPrincipal, token.getName());
-        if (Objects.nonNull(targetType)) {
-            query.eq(AiUserPluginInstallEntity::getType, targetType);
-        }
-        query.list()
-                .forEach(s -> effective.putIfAbsent(s.getPackageId().toString(), s));
-
-        return effective.values().stream()
-                .toList();
-    }*/
 
     public AiUserPluginInstallEntity getByPrincipal(
             AuditAuthenticationToken token,

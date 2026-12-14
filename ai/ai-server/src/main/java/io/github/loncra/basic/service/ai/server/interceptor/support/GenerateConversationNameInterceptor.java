@@ -3,6 +3,7 @@ package io.github.loncra.basic.service.ai.server.interceptor.support;
 import io.agentscope.core.ReActAgent;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.message.Msg;
+import io.agentscope.core.model.Model;
 import io.github.loncra.basic.service.ai.server.config.ConversationConfig;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
@@ -10,7 +11,6 @@ import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractAssistan
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.AgentTokenUsageMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.CustomizeMetadata;
-import io.github.loncra.basic.service.ai.server.domain.metadata.model.ModelResolverMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
 import io.github.loncra.basic.service.ai.server.interceptor.AgentStreamEventInterceptor;
@@ -71,11 +71,11 @@ public class GenerateConversationNameInterceptor implements AgentStreamEventInte
                 assistant.getParentId(),
                 executionMetadata.getDeviceIdentified()
         );
-        ModelResolverMetadata metadata = modelSettingService.getModelMetadata(assistant.getModel(), null);
+        Model model = modelSettingService.getModel(assistant.getModel(), null);
 
         ReActAgent.Builder builder = ReActAgent.builder()
                 .name(GenerateConversationNameInterceptor.class.getSimpleName())
-                .model(metadata.getModel());
+                .model(model);
         try (ReActAgent agent = builder.build()) {
 
             String message = MessageFormat.format(conversationConfig.getGeneratePrompt(), userMessage.obtainUserText(), assistant.obtainAssistantAnswerText());

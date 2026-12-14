@@ -5,6 +5,7 @@ import io.agentscope.core.model.Model;
 import io.agentscope.extensions.model.dashscope.DashScopeChatModel;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
 import io.github.loncra.basic.service.ai.server.config.AiAppConfig;
+import io.github.loncra.basic.service.ai.server.resolver.ModelResolver;
 import io.github.loncra.framework.commons.CastUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -15,7 +16,7 @@ import java.util.Objects;
 
 @Component
 @RequiredArgsConstructor
-public class DashScopeModelResolver extends AbstractModelResolver {
+public class DashScopeModelResolver implements ModelResolver {
 
     public static final String MODEL_NAME = "dashScope";
 
@@ -27,7 +28,7 @@ public class DashScopeModelResolver extends AbstractModelResolver {
     }
 
     @Override
-    public Model createModel(
+    public Model resolve(
             ModelSettingMetadata modelSetting,
             Map<String, Object> options
     ) {

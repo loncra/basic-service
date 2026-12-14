@@ -1,9 +1,9 @@
 package io.github.loncra.basic.service.ai.server.service;
 
+import io.agentscope.core.model.Model;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
 import io.github.loncra.basic.service.ai.server.dao.ModelSettingDao;
 import io.github.loncra.basic.service.ai.server.domain.entity.ModelSettingEntity;
-import io.github.loncra.basic.service.ai.server.domain.metadata.model.ModelResolverMetadata;
 import io.github.loncra.basic.service.ai.server.resolver.ModelResolver;
 import io.github.loncra.basic.service.commons.domain.metadata.TreeSortMetadata;
 import io.github.loncra.framework.mybatis.plus.service.BasicService;
@@ -32,7 +32,7 @@ public class ModelSettingService extends BasicService<ModelSettingDao, ModelSett
 
     private final List<ModelResolver> modelResolvers;
 
-    public ModelResolverMetadata getModelMetadata(
+    public Model getModel(
             ModelSettingMetadata model,
             Map<String, Object> options
     ) {

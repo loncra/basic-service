@@ -1,8 +1,8 @@
 package io.github.loncra.basic.service.ai.server.resolver;
 
 import io.agentscope.core.model.GenerateOptions;
+import io.agentscope.core.model.Model;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
-import io.github.loncra.basic.service.ai.server.domain.metadata.model.ModelResolverMetadata;
 import io.github.loncra.framework.commons.CastUtils;
 import org.apache.commons.collections4.MapUtils;
 
@@ -13,7 +13,7 @@ public interface ModelResolver {
 
     boolean support(ModelSettingMetadata model);
 
-    ModelResolverMetadata resolve(
+    Model resolve(
             ModelSettingMetadata modelSetting,
             Map<String, Object> options
     );

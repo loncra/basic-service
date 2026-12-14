@@ -48,7 +48,7 @@ public abstract class AbstractAgentSseStreamPublishResolver implements AgentSseS
         AtomicReference<String> lastSseId = new AtomicReference<>(getLastSseEventId(assistant));
         AtomicReference<Disposable> nextPollRef = new AtomicReference<>();
         sink.onDispose(() -> closeDisposableIfNotNull(nextPollRef));
-        scheduleNextPoll(sink, assistant.getAgentConversationId().toString(), lastSseId, nextPollRef);
+        scheduleNextPoll(sink, assistant.getAgentConversationId(), lastSseId, nextPollRef);
     }
 
     protected abstract String getLastSseEventId(AgentMessageEntity assistant);

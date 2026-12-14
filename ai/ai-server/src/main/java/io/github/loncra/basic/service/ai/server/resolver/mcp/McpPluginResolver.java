@@ -54,12 +54,11 @@ public class McpPluginResolver extends AbstractPluginResolver {
 
     @Override
     public void applyAgentHubInstall(UserPluginInstallMetadata userInstall) {
-        userInstall.setStatus(PluginInstallStatusEnum.ACTIVATED);
         McpUserPluginInstallSource metadata = CastUtils.convertValue(userInstall.getMetadata(), McpUserPluginInstallSource.class);
-        if (!ApiKeyModeEnum.NONE.equals(metadata.getAuthMode())) {
+        if (ApiKeyModeEnum.NONE.equals(metadata.getAuthMode())) {
+            userInstall.setStatus(PluginInstallStatusEnum.ACTIVATED);
+        } else if (ApiKeyModeEnum.MANUAL.equals(metadata.getAuthMode())) {
             userInstall.setStatus(PluginInstallStatusEnum.PENDING);
-        }
-        if (ApiKeyModeEnum.MANUAL.equals(metadata.getAuthMode())) {
             AiMcpPackageEntity mcpEntity =  CastUtils.cast(getPluginPackage(userInstall.getPackageId()));
             Map<String, Object> config = new LinkedHashMap<>();
             metadata.getConfig().forEach(item -> config.put(item.getId(), item.getValue()));
@@ -67,18 +66,7 @@ public class McpPluginResolver extends AbstractPluginResolver {
             aiMcpPackageService.createMcpClientWrapper(mcpEntity.getPackageKey(), transport)
                     .ifPresent(mcp -> this.validMcpClientWrapper(mcp, userInstall, mcpEntity));
         }
-        /*AiMcpPackageEntity mcpEntity =  CastUtils.cast(getPluginPackage(entity.getPackageId()));
-        if (!ApiKeyModeEnum.NONE.equals(mcpEntity.getAuthMode())) {
-            entity.setStatus(PluginInstallStatusEnum.PENDING);
-        }
-        McpUserPluginInstallMetadata metadata = createMcpMetadata(mcpEntity);
-        if (ApiKeyModeEnum.MANUAL.equals(mcpEntity.getAuthMode())) {
-            metadata.getMetadata().putAll(bodyMetadata);
-            AbstractMcpClientTransportMetadata transport = mcpEntity.obtainMetadata().obtainClientTransport(bodyMetadata);
-            aiMcpPackageService.createMcpClientWrapper(mcpEntity.getPackageKey(), transport)
-                    .ifPresent(mcp -> this.validMcpClientWrapper(mcp, entity, mcpEntity));
 
-        }*/
         userInstall.setMetadata(CastUtils.convertValue(metadata, CastUtils.MAP_TYPE_REFERENCE));
     }
 

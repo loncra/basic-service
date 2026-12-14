@@ -4,6 +4,7 @@ import io.agentscope.core.model.Model;
 import io.agentscope.extensions.model.ollama.OllamaChatModel;
 import io.agentscope.extensions.model.ollama.options.OllamaOptions;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
+import io.github.loncra.basic.service.ai.server.resolver.ModelResolver;
 import io.github.loncra.framework.commons.CastUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -14,7 +15,7 @@ import java.util.Objects;
 
 @Component
 @RequiredArgsConstructor
-public class OllamaModelResolver extends AbstractModelResolver {
+public class OllamaModelResolver implements ModelResolver {
 
     public static final String MODEL_NAME = "ollama";
 
@@ -24,7 +25,7 @@ public class OllamaModelResolver extends AbstractModelResolver {
     }
 
     @Override
-    protected Model createModel(
+    public Model resolve(
             ModelSettingMetadata modelSetting,
             Map<String, Object> options
     ) {

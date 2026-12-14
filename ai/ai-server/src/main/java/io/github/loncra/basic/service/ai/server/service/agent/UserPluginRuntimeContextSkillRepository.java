@@ -70,20 +70,7 @@ public class UserPluginRuntimeContextSkillRepository implements RuntimeContextSk
 
         List<UserPluginInstallResponseBody> results = pluginInstallManager.toResults(pluginInstalls);
 
-        // 按 packageId 分组，同一插件只保留 order 最大的安装记录（工作空间 > 企业 > 用户）
-        Map<Long, UserPluginInstallResponseBody> effective = new LinkedHashMap<>();
-        for (UserPluginInstallResponseBody body : results) {
-            if (Objects.isNull(body.getPluginPackage())) {
-                continue;
-            }
-            Long packageId = body.getPluginPackage().getId();
-            UserPluginInstallResponseBody current = effective.get(packageId);
-            if (Objects.isNull(current) || body.getOrder() > current.getOrder()) {
-                effective.put(packageId, body);
-            }
-        }
-
-        List<AgentSkill> result = createAgentSkill(new LinkedList<>(effective.values()), workspace);
+        List<AgentSkill> result = createAgentSkill(pluginInstallManager.groupByPackageId(results), workspace);
         ThreadLocalCaptureContextResolver.setContext(AgentSkill.class, result);
 
         return result;
@@ -95,21 +82,17 @@ public class UserPluginRuntimeContextSkillRepository implements RuntimeContextSk
         for (UserPluginInstallResponseBody body : pluginInstalls) {
             IdValueMetadata<Long, String> loaded;
             if (body.getInstall() instanceof WorkspacePluginInstallEntity workspacePluginInstallEntity && Objects.nonNull(workspace)) {
-                Optional<BasicPluginWorkspaceMetadata> optional = workspacePluginInstallEntity.getWorkspaces()
-                        .stream()
-                        .filter(s -> s.getId().equals(workspace.getId()))
-                        .findFirst();
-                if (optional.isEmpty()) {
+                BasicPluginWorkspaceMetadata workspaceMetadata = pluginInstallManager.getAvailableBasicPluginWorkspaceMetadata(workspacePluginInstallEntity, workspace);
+                if (Objects.isNull(workspaceMetadata)) {
                     continue;
                 }
-
-                UpdatePolicyUserPluginInstallSource source = CastUtils.convertValue(optional.get().getMetadata(), UpdatePolicyUserPluginInstallSource.class);
+                UpdatePolicyUserPluginInstallSource source = CastUtils.convertValue(workspaceMetadata.getMetadata(), UpdatePolicyUserPluginInstallSource.class);
                 loaded = aiSkillReleaseService.loadSkill(body.getPluginPackage().getId(), source.getReleaseVersion());
                 if (log.isDebugEnabled()) {
                     String workspaceName = "[" + workspace.getOwnership().getName() + "]" +workspace.getName() + "(" + workspace.getOwnership().getName() + ")";
                     log.debug("加载工作空间 {} ID 为 {} 的 skill  {} 版本内容: {}", workspaceName, body.getPluginPackage().getId(), source.getReleaseVersion(), loaded.getValue());
                 }
-            } else if (body.getInstall() instanceof AiUserPluginInstallEntity aiUserPluginInstallEntity) {
+            } else if (body.getInstall() instanceof AiUserPluginInstallEntity aiUserPluginInstallEntity && aiUserPluginInstallEntity.getEnabled().toBoolean()) {
                 UpdatePolicyUserPluginInstallSource source = aiUserPluginInstallEntity.obtainMetadata();
                 loaded = aiSkillReleaseService.loadSkill(body.getPluginPackage().getId(), source.getReleaseVersion());
                 if (log.isDebugEnabled()) {
