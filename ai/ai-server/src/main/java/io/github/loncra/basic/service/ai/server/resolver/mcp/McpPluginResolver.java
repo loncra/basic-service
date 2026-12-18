@@ -22,7 +22,7 @@ import java.util.Map;
 
 @Component
 @RequiredArgsConstructor
-public class McpPluginResolver extends AbstractPluginResolver /*extends AbstractPluginResolver*/ {
+public class McpPluginResolver extends AbstractPluginResolver {
 
     private final AiMcpPackageService aiMcpPackageService;
 
