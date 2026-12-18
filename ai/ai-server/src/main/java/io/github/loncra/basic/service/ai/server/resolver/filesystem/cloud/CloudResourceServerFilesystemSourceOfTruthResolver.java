@@ -1,4 +1,4 @@
-package io.github.loncra.basic.service.ai.server.resolver.filesystem;
+package io.github.loncra.basic.service.ai.server.resolver.filesystem.cloud;
 
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
 import io.agentscope.harness.agent.filesystem.remote.RemoteFilesystem;
@@ -14,7 +14,7 @@ import java.util.List;
 
 @Component
 @RequiredArgsConstructor
-public class ResourceServerFilesystemSourceOfTruthConstructor implements SourceOfTruthFileSystemConstructor{
+public class CloudResourceServerFilesystemSourceOfTruthResolver implements CloudSourceOfTruthFileSystemResolver {
 
     private final AttachmentServiceClient attachmentServiceClient;
 

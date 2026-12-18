@@ -7,9 +7,9 @@ import io.agentscope.core.message.ToolCallState;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.middleware.MiddlewareBase;
 import io.agentscope.core.model.Model;
+import io.agentscope.core.skill.repository.AgentSkillRepository;
 import io.agentscope.core.state.AgentState;
 import io.agentscope.core.state.AgentStateStore;
-import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
@@ -33,12 +33,10 @@ import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageRole
 import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
 import io.github.loncra.basic.service.ai.server.resolver.AgentRecordStore;
 import io.github.loncra.basic.service.ai.server.resolver.AgentSseStreamPublishResolver;
-import io.github.loncra.basic.service.ai.server.resolver.AgentToolkitContributor;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.FilesystemAgentRecordStore;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.FilesystemAgentStateStore;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFileSystemFactory;
 import io.github.loncra.basic.service.ai.server.service.ModelSettingService;
-import io.github.loncra.basic.service.ai.server.service.agent.UserPluginRuntimeContextSkillRepository;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
 import io.github.loncra.basic.service.commons.service.SnowflakeIdGenerateService;
 import io.github.loncra.framework.commons.CastUtils;
@@ -65,13 +63,9 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
 
     protected List<MiddlewareBase> middlewares;
 
-    protected List<AgentToolkitContributor> agentToolkitContributors;
-
     protected AgentSseStreamPublishResolver agentSseStreamPublishResolver;
 
     protected SnowflakeIdGenerateService snowflakeIdGenerateService;
-
-    protected UserPluginRuntimeContextSkillRepository userPluginRuntimeContextSkillRepository;
 
     protected ConversationConfig conversationConfig;
 
@@ -144,7 +138,12 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        List<AgentConversationEntity> data = getAgentRecordStore().listConversations(token.getName(), deviceIdentified).stream()
+        BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
+        execution.setChannel(getChannel());
+        execution.setToken(token);
+        execution.setDeviceIdentified(deviceIdentified);
+
+        List<AgentConversationEntity> data = getAgentRecordStore().listConversations(execution).stream()
                 .sorted(Comparator.comparing(AgentConversationEntity::getId).reversed())
                 .toList();
         List<AgentConversationEntity> result = new LinkedList<>(data);
@@ -184,7 +183,13 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        return getAgentRecordStore().listConversations(token.getName(), deviceIdentified).stream()
+
+        BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
+        execution.setChannel(getChannel());
+        execution.setToken(token);
+        execution.setDeviceIdentified(deviceIdentified);
+
+        return getAgentRecordStore().listConversations(execution).stream()
                 .filter(item -> AgentConversationTypeEnum.DEFAULT_WORKSPACE.equals(item.getType()))
                 .findFirst()
                 .orElse(null);
@@ -196,6 +201,11 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
+        BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
+        execution.setChannel(getChannel());
+        execution.setToken(token);
+        execution.setDeviceIdentified(deviceIdentified);
+
         AgentConversationEntity entity;
         if (StringUtils.isEmpty(body.getId())) {
             entity = buildBasicConversation(token.getName(), body.getType());
@@ -203,15 +213,15 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
             entity.setOwnership(body.getOwnership());
             entity.getMetadata().putAll(body.getMetadata());
 
-            preCreateWorkspace(entity, token, deviceIdentified);
-            getAgentRecordStore().insertConversation(entity, deviceIdentified);
+            preCreateWorkspace(entity, execution);
+            getAgentRecordStore().insertConversation(entity, execution);
         } else {
-            entity = getAgentRecordStore().getConversation(token.getName(), body.getId(), deviceIdentified);
+            entity = getAgentRecordStore().getConversation(execution, body.getId());
             entity.setName(body.getName());
             entity.getMetadata().putAll(body.getMetadata());
 
-            preCreateWorkspace(entity, token, deviceIdentified);
-            getAgentRecordStore().updateConversation(entity, deviceIdentified);
+            preCreateWorkspace(entity, execution);
+            getAgentRecordStore().updateConversation(entity, execution);
         }
 
         return entity;
@@ -219,8 +229,7 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
 
     protected abstract void preCreateWorkspace(
             AgentConversationEntity workspace,
-            AuditAuthenticationToken token,
-            String deviceIdentified
+            BasicAgentExecutionMetadata execution
     );
 
     @Override
@@ -231,20 +240,15 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
                 execution.getUserMessage().getMetadata()
         );
 
-        Toolkit toolkit = new Toolkit();
-        toolkit.registerMetaTool();
-        agentToolkitContributors.forEach(s -> s.contribute(toolkit, execution, this));
-
         HarnessAgent.Builder builder = HarnessAgent.builder()
                 .name(AiAppConfig.DEFAULT_AGENT_NAME)
                 .sysPrompt(aiAppConfig.getSystemPrompt())
                 .model(model)
-                .toolkit(toolkit)
                 .enableMetaTool(true)
                 .stateStore(getAgentStateStore(execution))
                 .compaction(aiAppConfig.toCompactionConfig())
                 .transcriptTenant(SourceOfTruthFileSystemFactory.TRANSCRIPTS_DIR)
-                .skillRepository(userPluginRuntimeContextSkillRepository)
+                .skillRepositories(getAgentSkillRepositories(execution))
                 .middlewares(middlewares);
         AgentMessageEntity assistant = execution.getAssistantMessage();
 
@@ -254,6 +258,8 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
 
         return definitionHarnessAgent(builder, execution);
     }
+
+    protected abstract List<AgentSkillRepository> getAgentSkillRepositories(AgentExecutionMetadata execution);
 
     protected abstract HarnessAgent definitionHarnessAgent(
             HarnessAgent.Builder builder,
@@ -270,25 +276,25 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
 
     @Override
     public AgentStateStore getAgentStateStore(BasicAgentExecutionMetadata execution) {
-        return new FilesystemAgentStateStore(openRecords(execution.getDeviceIdentified()));
+        return new FilesystemAgentStateStore(openRecords(execution));
     }
 
     protected List<ConfirmResult> getResumeConfirmResults(
             List<AgentResumeRequestBody.ConfirmResult> confirmResults,
-            BasicAgentExecutionMetadata basic,
+            AgentExecutionMetadata basic,
             AuditAuthenticationToken token
     ) {
         AgentState state = getAgentStateStore(basic)
                 .get(
-                        AgentMessageEntity.obtainUserId(token.getName()),
-                        basic.getClientConversationId(),
+                        SourceOfTruthFileSystemFactory.segment(token.getName()),
+                        basic.getConversation().getId(),
                         FilesystemAgentStateStore.AGENT_STATE_KEY,
                         AgentState.class
                 )
-                .orElseThrow(() -> new SystemException("找不到会话 [" + basic.getClientConversationId() + "] 的执行状态，无法恢复确认"));
+                .orElseThrow(() -> new SystemException("找不到会话 [" + basic.getConversation().getId() + "] 的执行状态，无法恢复确认"));
 
         List<ToolUseBlock> askingToolCalls = findAskingToolCalls(state);
-        SystemException.isTrue(!askingToolCalls.isEmpty(), "会话 [" + basic.getClientConversationId() + "] 没有等待确认的工具调用");
+        SystemException.isTrue(!askingToolCalls.isEmpty(), "会话 [" + basic.getConversation().getId() + "] 没有等待确认的工具调用");
 
         List<ConfirmResult> results = new LinkedList<>();
         for (ToolUseBlock toolUseBlock : askingToolCalls) {
@@ -341,6 +347,12 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
+
+        BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
+        execution.setChannel(getChannel());
+        execution.setToken(token);
+        execution.setDeviceIdentified(deviceIdentified);
+
         AgentRecordStore agentRecordStore = getAgentRecordStore();
         AgentConversationEntity conversation;
 
@@ -349,7 +361,7 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
             SystemException.isTrue(Objects.nonNull(conversation), "默认工作空间不存在，请先打开智能体页面完成初始化");
         } else {
             conversation = Objects.requireNonNull(
-                    agentRecordStore.getConversation(token.getName(), body.getAgentConversationId(), deviceIdentified),
+                    agentRecordStore.getConversation(execution, body.getAgentConversationId()),
                 "找不到 ID 为 [" + body.getAgentConversationId() + "] 的会话内容"
             );
         }
@@ -367,14 +379,14 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
             conversation.setGenerateNameStatus(conversationConfig.isGenerateName() ? ExecuteStatus.Pending : ExecuteStatus.Success);
             conversation.setName(StringUtils.defaultIfEmpty(conversation.getName(), conversationConfig.getNewConversation()));
             conversation.setStatus(AgentChatStatusEnum.READY);
-            getAgentRecordStore().insertConversation(conversation, deviceIdentified);
+            getAgentRecordStore().insertConversation(conversation, execution);
         }
 
         AgentMessageEntity userMessage = buildUserMessage(body, modelMetadata, conversation.getId(), token.getName());
 
         AgentMessageEntity assistantMessage = buildAssistantMessage(userMessage, conversation.getId());
-        agentRecordStore.saveMessage(userMessage, deviceIdentified);
-        agentRecordStore.saveMessage(assistantMessage, deviceIdentified);
+        agentRecordStore.saveMessage(userMessage, execution);
+        agentRecordStore.saveMessage(assistantMessage, execution);
 
         agentSseStreamPublishResolver.sendExecuteMessage(
                 AgentExecuteMessageMetadata.of(getChannel(), assistantMessage.getId(), deviceIdentified),
@@ -394,18 +406,34 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        AgentMessageEntity assistantMessage = Objects.requireNonNull(getAgentRecordStore().getMessage(token.getName(), body.getAssistantMessageId(), deviceIdentified));
+        BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
+        execution.setChannel(getChannel());
+        execution.setToken(token);
+        execution.setDeviceIdentified(deviceIdentified);
+
+        AgentMessageEntity assistantMessage = Objects.requireNonNull(getAgentRecordStore().getMessage(execution, body.getAssistantMessageId()));
         PrincipalDetailsConstants.equals(assistantMessage, token);
 
-        BasicAgentExecutionMetadata basic = new BasicAgentExecutionMetadata();
-        basic.setChannel(getChannel());
-        basic.setClientConversationId(assistantMessage.getAgentConversationId());
-        basic.setDeviceIdentified(deviceIdentified);
-        List<ConfirmResult> confirmResults = getResumeConfirmResults(body.getConfirmResults(), basic, token);
+        AgentMessageEntity userMessage = Objects.requireNonNull(getAgentRecordStore().getMessage(execution, assistantMessage.getParentId()));
+        PrincipalDetailsConstants.equals(assistantMessage, token);
+
+        AgentConversationEntity conversation = getAgentRecordStore().getConversation(execution, assistantMessage.getAgentConversationId());
+        PrincipalDetailsConstants.equals(conversation, token);
+
+        AgentConversationEntity workspace = getAgentRecordStore().getConversation(execution, conversation.getParentId());
+        PrincipalDetailsConstants.equals(workspace, token);
+
+        AgentExecutionMetadata agentExecution = CastUtils.of(execution, AgentExecutionMetadata.class);
+        agentExecution.setConversation(conversation);
+        agentExecution.setWorkspace(workspace);
+        agentExecution.setAssistantMessage(assistantMessage);
+        agentExecution.setUserMessage(userMessage);
+
+        List<ConfirmResult> confirmResults = getResumeConfirmResults(body.getConfirmResults(), agentExecution, token);
 
         assistantMessage.saveUserConfirmResultMetadata(confirmResults);
         applyConfirmResults(assistantMessage, confirmResults);
-        getAgentRecordStore().saveMessage(assistantMessage, deviceIdentified);
+        getAgentRecordStore().saveMessage(assistantMessage, agentExecution);
 
         agentSseStreamPublishResolver.publishStreamStart(assistantMessage.getAgentConversationId(), assistantMessage.getId());
 
@@ -416,7 +444,7 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
         return result;
     }
 
-    protected abstract AbstractFilesystem openRecords(String deviceIdentified);
+    protected abstract AbstractFilesystem openRecords(BasicAgentExecutionMetadata executionMetadata);
 
     @Override
     public AgentRecordStore getAgentRecordStore() {

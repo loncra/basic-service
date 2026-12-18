@@ -1,6 +1,6 @@
 package io.github.loncra.basic.service.ai.server.domain.body;
 
-import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.BasicPluginWorkspaceMetadata;
+import io.github.loncra.basic.service.ai.api.domain.body.PluginInstallWorkspaceBody;
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.PluginInstallMetadata;
 import io.github.loncra.framework.commons.enumerate.basic.YesOrNo;
 import lombok.Data;
@@ -28,5 +28,5 @@ public class UserPluginRequestBody extends PluginInstallMetadata implements Seri
     /**
      * 指定工作空间时必填；全部范围忽略。
      */
-    private List<BasicPluginWorkspaceMetadata> workspaces = new LinkedList<>();
+    private List<PluginInstallWorkspaceBody> workspaces = new LinkedList<>();
 }

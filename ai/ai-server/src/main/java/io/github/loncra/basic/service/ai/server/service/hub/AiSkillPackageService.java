@@ -13,6 +13,7 @@ import io.github.loncra.basic.service.ai.server.dao.hub.AiSkillPackageDao;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiSkillPackageEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiSkillReleaseEntity;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFileSystemFactory;
+import io.github.loncra.basic.service.ai.server.resolver.filesystem.cloud.CloudFilesystemSourceOfTruthResolver;
 import io.github.loncra.basic.service.commons.constants.SystemConstants;
 import io.github.loncra.basic.service.commons.enumerate.DataStatusEnum;
 import io.github.loncra.basic.service.resource.api.enumerate.AttachmentTypeEnum;
@@ -54,7 +55,7 @@ public class AiSkillPackageService extends BasicService<AiSkillPackageDao, AiSki
     @Getter
     private final SkillConfig skillConfig;
 
-    private final SourceOfTruthFileSystemFactory sourceOfTruthFileSystemFactory;
+    private final CloudFilesystemSourceOfTruthResolver cloudFilesystemSourceOfTruthResolver;
 
     private final AiSkillReleaseService aiSkillReleaseService;
 
@@ -63,7 +64,7 @@ public class AiSkillPackageService extends BasicService<AiSkillPackageDao, AiSki
     private final AttachmentServiceClient attachmentServiceClient;
 
     public AbstractFilesystem getSourceOfTruthFileSystem() {
-        return sourceOfTruthFileSystemFactory.getSourceOfTruthFileSystem(skillConfig.getRepositoryPath());
+        return cloudFilesystemSourceOfTruthResolver.getSourceOfTruthFileSystem(skillConfig.getRepositoryPath());
     }
 
     @Transactional(rollbackFor = Exception.class)

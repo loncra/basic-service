@@ -34,7 +34,8 @@ public class AiAppConfig {
 
     private int defaultMaxClarifyRounds = 5;
 
-    private Workspace workspace = new Workspace();
+    /*private Workspace workspace = new Workspace();*/
+    private SandboxTypeEnum sandboxType = SandboxTypeEnum.DIRECTORY;
 
     private int storeMaxFileSizeMb = 10;
 
@@ -43,6 +44,8 @@ public class AiAppConfig {
 
     /** 上下文压缩配置，enabled=false 时整个 compaction 不生效 */
     private Compaction compaction = new Compaction();
+
+    private EnvironmentMemoryPrompt environmentMemoryPrompt = new EnvironmentMemoryPrompt();
 
     private String systemPrompt = """
             # Role and Goals
@@ -199,9 +202,20 @@ public class AiAppConfig {
     // ═══════════════════════════════════════════════════════
 
     @Data
-    public static class Workspace {
-        private SandboxTypeEnum sandboxType = SandboxTypeEnum.DIRECTORY;
-        private String path = "./.loncra-agent-workspace";
+    public static class EnvironmentMemoryPrompt {
+        private String cloud = """
+            Cloud environment: <#if .data_model['SandboxTypeEnum'] == 'DOCKER'>Docker sandbox. The image is ${DockerSandboxConfig.getImage()}.<#else>Cloud local server. The operating system is ${Environment.getProperty('os.name')!'unknown'}.</#if>
+            File tools access the workspace directly, not via the shell.
+            Use shell syntax appropriate for this environment.
+            Do not expose the raw workspace path to the user; refer to it as "${workspace.name}".
+            """;
+        private String client = """
+            Client environment: the operating system is ${UserAgent.get('OperatingSystemName').getValue()!'unknown'}, and the default shell is ${executeShell!'unknown'}.
+            The filesystem root is ${ShellPathPolicy}; all file paths are relative to ${ShellPathPolicy}.
+            File tools run on the client device, not on the server.
+            Use shell syntax appropriate for ${executeShell}.
+            Do not expose the raw workspace path to the user; refer to it as "${workspace.name}".
+            """;
     }
 
     @Data
@@ -313,4 +327,5 @@ public class AiAppConfig {
                     Set.of("read_file", "memory_search", "memory_get", "session_search"));
         }
     }
+
 }

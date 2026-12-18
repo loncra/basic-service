@@ -19,6 +19,9 @@ public class UserPluginInstallMetadata extends PluginInstallMetadata {
      */
     private YesOrNo enabled;
 
+    /**
+     * 插件状态
+     */
     private PluginInstallStatusEnum status;
 
     /**

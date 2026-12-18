@@ -9,6 +9,7 @@ import io.github.loncra.basic.service.ai.server.config.SkillConfig;
 import io.github.loncra.basic.service.ai.server.dao.hub.AiSkillReleaseDao;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiSkillReleaseEntity;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFileSystemFactory;
+import io.github.loncra.basic.service.ai.server.resolver.filesystem.cloud.CloudFilesystemSourceOfTruthResolver;
 import io.github.loncra.framework.commons.enumerate.basic.YesOrNo;
 import io.github.loncra.framework.commons.exception.ServiceException;
 import io.github.loncra.framework.commons.exception.SystemException;
@@ -46,12 +47,12 @@ import java.util.stream.Stream;
 @RequiredArgsConstructor
 public class AiSkillReleaseService extends BasicService<AiSkillReleaseDao, AiSkillReleaseEntity> {
 
-    private final SourceOfTruthFileSystemFactory sourceOfTruthFileSystemFactory;
+    private final CloudFilesystemSourceOfTruthResolver cloudFilesystemSourceOfTruthResolver;
 
     private final SkillConfig skillConfig;
 
     public AbstractFilesystem getSourceOfTruthFileSystem() {
-        return sourceOfTruthFileSystemFactory.getSourceOfTruthFileSystem(skillConfig.getReleasePath());
+        return cloudFilesystemSourceOfTruthResolver.getSourceOfTruthFileSystem(skillConfig.getReleasePath());
     }
 
     public List<AiSkillReleaseEntity> findEnabledByPackageId(Long packageId) {

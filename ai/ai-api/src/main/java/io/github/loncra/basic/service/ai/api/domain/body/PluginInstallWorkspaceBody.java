@@ -1,4 +1,4 @@
-package io.github.loncra.basic.service.ai.api.domain.metadata.plugin;
+package io.github.loncra.basic.service.ai.api.domain.body;
 
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEnum;
@@ -11,7 +11,7 @@ import java.io.Serial;
 
 @Data
 @EqualsAndHashCode(callSuper = true)
-public class BasicPluginWorkspaceMetadata extends IdValueMetadata<String, ExecutionChannelEnum>  {
+public class PluginInstallWorkspaceBody extends IdValueMetadata<String, ExecutionChannelEnum>  {
 
     @Serial
     private static final long serialVersionUID = -8413221926462216690L;

@@ -50,10 +50,10 @@ public class GenerateConversationNameInterceptor implements AgentStreamEventInte
         AgentExecutionMetadata executionMetadata = context.get(AgentExecutionMetadata.class);
         AgentChannelResolver agentChannelResolver = context.get(AgentChannelResolver.class);
         AgentRecordStore records = agentChannelResolver.getAgentRecordStore();
+
         AgentConversationEntity conversation = records.getConversation(
-                executionMetadata.getToken().getName(),
-                assistant.getAgentConversationId(),
-                executionMetadata.getDeviceIdentified()
+                executionMetadata,
+                assistant.getAgentConversationId()
         );
         if (Objects.isNull(conversation) || !ExecuteStatus.PENDING_STATUS.contains(conversation.getGenerateNameStatus())) {
             log.info("话题 {} 正在生成名称, 跳过本次生成名称流程", assistant.getAgentConversationId());
@@ -67,9 +67,8 @@ public class GenerateConversationNameInterceptor implements AgentStreamEventInte
         );
 
         AgentMessageEntity userMessage = records.getMessage(
-                executionMetadata.getToken().getName(),
-                assistant.getParentId(),
-                executionMetadata.getDeviceIdentified()
+                executionMetadata,
+                assistant.getParentId()
         );
         Model model = modelSettingService.getModel(assistant.getModel(), null);
 

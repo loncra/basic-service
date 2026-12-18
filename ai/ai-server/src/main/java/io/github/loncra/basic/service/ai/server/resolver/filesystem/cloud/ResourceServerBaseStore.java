@@ -1,4 +1,4 @@
-package io.github.loncra.basic.service.ai.server.resolver.filesystem;
+package io.github.loncra.basic.service.ai.server.resolver.filesystem.cloud;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.agentscope.harness.agent.filesystem.remote.store.BaseStore;

@@ -1,4 +1,4 @@
-package io.github.loncra.basic.service.ai.server.resolver.filesystem;
+package io.github.loncra.basic.service.ai.server.resolver.filesystem.rpc;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import io.agentscope.core.agent.RuntimeContext;

@@ -3,13 +3,13 @@ package io.github.loncra.basic.service.ai.server.resolver;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusEnum;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
 import io.github.loncra.framework.commons.enumerate.basic.ExecuteStatus;
 import io.github.loncra.framework.commons.page.Page;
 import io.github.loncra.framework.commons.page.PageRequest;
 import io.github.loncra.framework.commons.page.TotalPage;
-import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import org.springframework.util.MultiValueMap;
 
 import java.util.Comparator;
@@ -18,63 +18,103 @@ import java.util.Objects;
 
 public interface AgentRecordStore {
 
-    void updateConversation(AgentConversationEntity conversation, String deviceIdentified);
+    void updateConversation(
+            AgentConversationEntity conversation,
+            BasicAgentExecutionMetadata executionMetadata
+    );
 
-    void insertConversation(AgentConversationEntity conversation, String deviceIdentified);
+    void insertConversation(
+            AgentConversationEntity conversation,
+            BasicAgentExecutionMetadata executionMetadata
+    );
 
-    AgentConversationEntity getConversation(String principal, String conversationId, String deviceIdentified);
+    AgentConversationEntity getConversation(
+            BasicAgentExecutionMetadata executionMetadata,
+            String conversationId
+    );
 
-    void saveMessage(AgentMessageEntity message, String deviceIdentified);
+    void saveMessage(
+            AgentMessageEntity message,
+            BasicAgentExecutionMetadata executionMetadata
+    );
 
-    AgentMessageEntity getMessage(String principal, String messageId, String deviceIdentified);
+    AgentMessageEntity getMessage(
+            BasicAgentExecutionMetadata executionMetadata,
+            String messageId
+    );
 
-    List<AgentMessageEntity> getConversationMessages(String principal, String conversationId, String deviceIdentified);
+    List<AgentMessageEntity> getConversationMessages(
+            BasicAgentExecutionMetadata executionMetadata,
+            String conversationId
+    );
 
-    List<AgentMessageEntity> findRequestStopAssistantMessage(String principal, String conversationId, String deviceIdentified);
+    List<AgentMessageEntity> findRequestStopAssistantMessage(
+            BasicAgentExecutionMetadata executionMetadata,
+            String conversationId
+    );
 
-    List<AgentConversationEntity> listConversations(String principal, String deviceIdentified);
+    List<AgentConversationEntity> listConversations(BasicAgentExecutionMetadata executionMetadata);
 
-    void deleteConversationFiles(AgentConversationEntity conversation, String deviceIdentified);
+    void deleteConversationFiles(
+            AgentConversationEntity conversation,
+            BasicAgentExecutionMetadata executionMetadata
+    );
 
-    int positioningMessagePageNumber(String principal, String conversationId, String messageId, int pageSize, String deviceIdentified);
+    int positioningMessagePageNumber(
+            BasicAgentExecutionMetadata executionMetadata,
+            String conversationId,
+            String messageId,
+            int pageSize
+    );
 
-    void saveAssistant(AgentExecutionMetadata execution, AgentMessageEntity assistant);
+    void saveAssistant(
+            AgentExecutionMetadata execution,
+            AgentMessageEntity assistant
+    );
 
-    void saveConversationStatus(AgentExecutionMetadata execution, AgentChatStatusEnum status);
+    void saveConversationStatus(
+            AgentExecutionMetadata execution,
+            AgentChatStatusEnum status
+    );
 
     default void updateConversationGenerateNameStatus(
             String id,
             ExecuteStatus status,
             AgentExecutionMetadata executionMetadata
     ) {
-        AgentConversationEntity entity = getConversation(executionMetadata.getToken().getName(), id, executionMetadata.getDeviceIdentified());
+        AgentConversationEntity entity = getConversation(executionMetadata, id);
         entity.setGenerateNameStatus(status);
-        updateConversation(entity, executionMetadata.getDeviceIdentified());
+        updateConversation(entity, executionMetadata);
     }
 
-    default void updateAssistantMetadata(AgentMessageEntity assistantEntity, AgentExecutionMetadata executionMetadata) {
-        saveMessage(assistantEntity, executionMetadata.getDeviceIdentified());
+    default void updateAssistantMetadata(
+            AgentMessageEntity assistantEntity,
+            AgentExecutionMetadata executionMetadata
+    ) {
+        saveMessage(assistantEntity, executionMetadata);
     }
 
-    default void updateGenerateName(AgentConversationEntity conversation, AgentExecutionMetadata executionMetadata) {
-        updateConversation(conversation, executionMetadata.getDeviceIdentified());
+    default void updateGenerateName(
+            AgentConversationEntity conversation,
+            AgentExecutionMetadata executionMetadata
+    ) {
+        updateConversation(conversation, executionMetadata);
     }
 
     default Page<AgentMessageEntity> histories(
             PageRequest request,
             MultiValueMap<String, Object> filter,
             String conversationId,
-            boolean totalPage,
-            AuditAuthenticationToken token,
-            String deviceIdentified
+            BasicAgentExecutionMetadata executionMetadata,
+            boolean totalPage
     ) {
-        String principal = token.getName();
+
         AgentConversationEntity conversation = Objects.requireNonNull(
-                getConversation(principal, conversationId, deviceIdentified),
+                getConversation(executionMetadata, conversationId),
                 "找不到 ID 为 [" + conversationId + "] 的会话内容"
         );
-        PrincipalDetailsConstants.equals(conversation, token);
-        List<AgentMessageEntity> messages = getConversationMessages(principal, conversationId, deviceIdentified).stream()
+        PrincipalDetailsConstants.equals(conversation, executionMetadata.getToken());
+        List<AgentMessageEntity> messages = getConversationMessages(executionMetadata, conversationId).stream()
                 .sorted(Comparator.comparing(AgentMessageEntity::getId).reversed())
                 .toList();
         List<AgentMessageEntity> elements = messages.subList(

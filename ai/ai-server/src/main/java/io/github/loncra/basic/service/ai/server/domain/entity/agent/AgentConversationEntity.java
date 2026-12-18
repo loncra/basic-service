@@ -113,6 +113,9 @@ public class AgentConversationEntity extends StringIdEntity implements TenantEnt
                 .toString();
         ExecutionChannelEnum channel = ValueEnum.ofEnum(ExecutionChannelEnum.class, kind);
 
-        return new IdNameValueMetadata<>(IdValueMetadata.of(getId(), channel), getName());
+        IdNameValueMetadata<String, ExecutionChannelEnum> result = new IdNameValueMetadata<>(IdValueMetadata.of(getId(), channel), getName());
+        result.setMetadata(getMetadata());
+
+        return result;
     }
 }

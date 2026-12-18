@@ -34,7 +34,7 @@ public class DashScopeModelResolver implements ModelResolver {
     ) {
         Model model;
         if (Objects.isNull(options)) {
-            model =  DashScopeChatModel.builder()
+            model = DashScopeChatModel.builder()
                     .apiKey(aiAppConfig.getKey().get(MODEL_NAME))
                     .enableSearch(false)
                     .enableThinking(false)

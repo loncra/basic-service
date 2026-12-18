@@ -57,7 +57,12 @@ public interface AgentChannelResolver {
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        List<AgentConversationEntity> list = getAgentRecordStore().listConversations(token.getName(), deviceIdentified);
+
+        BasicAgentExecutionMetadata executionMetadata = new BasicAgentExecutionMetadata();
+        executionMetadata.setDeviceIdentified(deviceIdentified);
+        executionMetadata.setChannel(getChannel());
+        executionMetadata.setToken(token);
+        List<AgentConversationEntity> list = getAgentRecordStore().listConversations(executionMetadata);
 
         return list.stream()
                 .filter(s -> !AgentConversationTypeEnum.WORKSPACE_CONVERSATION.equals(s.getType()))

@@ -23,6 +23,14 @@ public class ReactorContextUtils {
         CAPTURE_CONTEXT_RESOLVERS = captureContextResolvers;
     }
 
+    public static <T> Flux<T> deferContextual(Flux<T> block) {
+        return Flux.deferContextual(ctxView -> captureContext(block));
+    }
+
+    public static <T> Flux<T> deferContextual(Map<Object, Object> capture,  Flux<T> block) {
+        return Flux.deferContextual(ctxView -> captureContext(block, capture));
+    }
+
     public static <T> Flux<T> captureContext(Flux<T> source) {
         return captureContext(source, null);
     }

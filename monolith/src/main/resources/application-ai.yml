@@ -32,8 +32,7 @@ loncra:
   basic-service:
     ai:
       app:
-        workspace:
-          sandbox-type: docker
+        sandbox-type: docker
         docker:
           image: "ubuntu:22.04"
           workspace-root: "/workspace"

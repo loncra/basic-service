@@ -1,4 +1,4 @@
-package io.github.loncra.basic.service.ai.server.resolver.filesystem;
+package io.github.loncra.basic.service.ai.server.resolver.filesystem.cloud;
 
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
 import io.agentscope.harness.agent.filesystem.local.LocalFilesystemWithShell;
@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import java.nio.file.Path;
 
 @Component
-public class LocalFilesystemSourceOfTruthConstructor implements SourceOfTruthFileSystemConstructor {
+public class CloudLocalFilesystemSourceOfTruthResolver implements CloudSourceOfTruthFileSystemResolver {
 
     @Override
     public SourceOfTruthTypeEnum getType() {
@@ -21,7 +21,7 @@ public class LocalFilesystemSourceOfTruthConstructor implements SourceOfTruthFil
             SourceOfTruthConfig sourceOfTruthConfig,
             String relativePath
     ) {
-        Path dataRoot = Path.of(sourceOfTruthConfig.getPath()).toAbsolutePath().normalize();
+        Path dataRoot = Path.of(sourceOfTruthConfig.getPath()).resolve(sourceOfTruthConfig.getDataDir()).toAbsolutePath().normalize();
         return new LocalFilesystemWithShell(
                 relativePath.isBlank() ? dataRoot : dataRoot.resolve(relativePath).normalize(),
                 true,

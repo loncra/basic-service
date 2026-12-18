@@ -17,4 +17,9 @@ public class WorkspacePluginInstallMetadata extends UserPluginInstallMetadata {
      * 渠道信息
      */
     private ExecutionChannelEnum executeChannel;
+
+    /**
+     * 工作空间 id
+     */
+    private String workspaceId;
 }

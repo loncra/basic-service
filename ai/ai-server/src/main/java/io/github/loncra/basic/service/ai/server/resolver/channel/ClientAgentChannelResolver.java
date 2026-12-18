@@ -1,9 +1,14 @@
 package io.github.loncra.basic.service.ai.server.resolver.channel;
 
+import freemarker.template.Configuration;
+import freemarker.template.Template;
+import io.agentscope.core.skill.repository.AgentSkillRepository;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
+import io.agentscope.harness.agent.filesystem.CompositeFilesystem;
 import io.agentscope.harness.agent.filesystem.RoutedSandboxFilesystem;
 import io.agentscope.harness.agent.filesystem.sandbox.AbstractSandboxFilesystem;
+import io.agentscope.harness.agent.skill.WorkspaceSkillRepository;
 import io.agentscope.harness.agent.skill.runtime.ShellPathPolicy;
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
@@ -13,13 +18,15 @@ import io.github.loncra.basic.service.ai.server.domain.body.AgentResumeRequestBo
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecuteMessageMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
-import io.github.loncra.basic.service.ai.server.resolver.filesystem.ClientRpcSandboxFilesystem;
-import io.github.loncra.basic.service.ai.server.resolver.filesystem.RpcFilesystemScope;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFileSystemFactory;
+import io.github.loncra.basic.service.ai.server.resolver.filesystem.rpc.ClientRpcSandboxFilesystem;
+import io.github.loncra.basic.service.ai.server.resolver.filesystem.rpc.RpcFilesystemScope;
 import io.github.loncra.basic.service.auth.api.enumerate.TerminalTypeEnum;
 import io.github.loncra.basic.service.message.api.domian.metadata.SocketSessionMetadata;
 import io.github.loncra.basic.service.message.api.service.SocketServiceClient;
+import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.exception.SystemException;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import io.github.loncra.framework.spring.web.device.DeviceUtils;
@@ -29,13 +36,11 @@ import nl.basjes.parse.useragent.UserAgent;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.stereotype.Component;
-import org.springframework.util.AntPathMatcher;
+import org.springframework.ui.freemarker.FreeMarkerTemplateUtils;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.text.MessageFormat;
+import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -108,14 +113,13 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
     @Override
     protected void preCreateWorkspace(
             AgentConversationEntity workspace,
-            AuditAuthenticationToken token,
-            String deviceIdentified
+            BasicAgentExecutionMetadata execution
     ) {
         if (!AgentConversationTypeEnum.DEFAULT_WORKSPACE.equals(workspace.getType())) {
             return ;
         }
 
-        SocketSessionMetadata session = getSession(token.getName(), deviceIdentified);
+        SocketSessionMetadata session = getSession(execution.getToken().getName(), execution.getDeviceIdentified());
         if (Objects.isNull(session)) {
             return;
         }
@@ -126,14 +130,26 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
         workspace.getMetadata().put(WORKSPACE_ROOTS_METADATA_KEY, List.of(clientHome));
     }
 
-    private String clientWorkspaceScratch() {
-        Path scratch = Path.of(aiAppConfig.getWorkspace().getPath(), "client-scratch");
-        try {
-            Files.createDirectories(scratch);
-        } catch (IOException exception) {
-            throw new SystemException("创建客户端会话暂存目录失败: " + scratch, exception);
-        }
-        return scratch.toString();
+    @Override
+    protected List<AgentSkillRepository> getAgentSkillRepositories(AgentExecutionMetadata executionMetadata) {
+        List<AgentSkillRepository> result = new LinkedList<>();
+
+        BasicAgentExecutionMetadata basicAgentExecution = CastUtils.of(executionMetadata, BasicAgentExecutionMetadata.class);
+        basicAgentExecution.setChannel(ExecutionChannelEnum.CLOUD);
+        AbstractFilesystem cloudUserDataFilesystem = sourceOfTruthFileSystemFactory.getUserDataDirFilesystem(basicAgentExecution);
+        result.add(new WorkspaceSkillRepository(cloudUserDataFilesystem, SourceOfTruthFileSystemFactory.SKILL_DIR));
+
+        RpcFilesystemScope workspaceScope = resolveWorkspaceScope(executionMetadata);
+        ClientRpcSandboxFilesystem workspacePipe = new ClientRpcSandboxFilesystem(
+                socketServiceClient,
+                executionMetadata.getDeviceIdentified(),
+                workspaceScope
+        );
+        WorkspaceSkillRepository workspaceSkillRepository = new WorkspaceSkillRepository(workspacePipe, SourceOfTruthFileSystemFactory.SKILL_DIR);
+        workspaceSkillRepository.setWriteable(true);
+        result.add(workspaceSkillRepository);
+
+        return result;
     }
 
     @Override
@@ -141,63 +157,47 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
             HarnessAgent.Builder builder,
             AgentExecutionMetadata execution
     ) {
-        String principal = execution.getToken().getName();
-        AgentConversationEntity conversation = execution.getConversation();
-        RpcFilesystemScope workspaceScope = Objects.isNull(conversation)
-                ? new RpcFilesystemScope.DefaultWorkspace()
-                : resolveWorkspaceScope(conversation, principal, execution.getDeviceIdentified());
-        ClientRpcSandboxFilesystem workspacePipe = new ClientRpcSandboxFilesystem(
-                socketServiceClient,
-                execution.getDeviceIdentified(),
-                workspaceScope
-        );
-        String dataDir = sourceOfTruthFileSystemFactory.getSourceOfTruthConfig().getDataDir();
-        String storeBase = SourceOfTruthFileSystemFactory.storePrincipal(dataDir, SourceOfTruthFileSystemFactory.segment(principal));
-        Function<String, AbstractFilesystem> storeBackend = dir -> new ClientRpcSandboxFilesystem(
-                socketServiceClient,
-                execution.getDeviceIdentified(),
-                new RpcFilesystemScope.Store(String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, storeBase, dir))
-        );
-        builder.abstractFilesystem(new RoutedSandboxFilesystem(workspacePipe, userLevelRouteMap(storeBackend)))
-                .workspace(clientWorkspaceScratch())
-                .environmentMemory(createEnvironmentMemory(execution.getDeviceIdentified(), principal));
-
-        return builder.build();
+        AbstractFilesystem workspaceFilesystem = sourceOfTruthFileSystemFactory.getWorkspaceFilesystem(execution.getToken(), execution.getDeviceIdentified(), execution.getWorkspace());
+        Function<String, AbstractFilesystem> storeBackend = dir -> sourceOfTruthFileSystemFactory.getUserDataDirFilesystem(execution,  dir);
+        if (workspaceFilesystem instanceof AbstractSandboxFilesystem sandboxFilesystem) {
+            builder.abstractFilesystem(new RoutedSandboxFilesystem(sandboxFilesystem, userLevelRouteMap(storeBackend)));
+        } else {
+            builder.abstractFilesystem(new CompositeFilesystem(workspaceFilesystem, userLevelRouteMap(storeBackend)));
+        }
+        return builder.environmentMemory(createEnvironmentMemory(execution)).build();
     }
 
     @Override
-    protected AbstractSandboxFilesystem openRecords(String deviceIdentified) {
-        String dataDir = sourceOfTruthFileSystemFactory.getSourceOfTruthConfig().getDataDir();
-        return new ClientRpcSandboxFilesystem(
-                socketServiceClient,
-                deviceIdentified,
-                new RpcFilesystemScope.Store(dataDir)
-        );
+    protected AbstractFilesystem openRecords(BasicAgentExecutionMetadata executionMetadata) {
+        return sourceOfTruthFileSystemFactory.getUserDataDirFilesystem(executionMetadata);
     }
 
     private RpcFilesystemScope resolveWorkspaceScope(
-            AgentConversationEntity conversation,
-            String principal,
-            String deviceIdentified
+            AgentExecutionMetadata execution
     ) {
-        if (AgentConversationTypeEnum.DEFAULT_WORKSPACE.equals(conversation.getType())) {
-            return new RpcFilesystemScope.DefaultWorkspace();
-        }
-        String key = Objects.toString(conversation.getMetadata().get(WORKSPACE_KEY_METADATA_KEY), null);
-        if (AgentConversationTypeEnum.CUSTOMIZE_WORKSPACE.equals(conversation.getType()) && StringUtils.isNotBlank(key)) {
+        String key = Objects.toString(execution.getWorkspace().getMetadata().get(WORKSPACE_KEY_METADATA_KEY), null);
+        if (AgentConversationTypeEnum.CUSTOMIZE_WORKSPACE.equals(execution.getWorkspace().getType()) && StringUtils.isNotBlank(key)) {
             return new RpcFilesystemScope.CustomWorkspace(key);
         }
-        AgentConversationEntity parent = Objects.isNull(conversation.getParentId())
-                ? null
-                : getAgentRecordStore().getConversation(principal, conversation.getParentId(), deviceIdentified);
-        if (Objects.isNull(parent)) {
-            return new RpcFilesystemScope.DefaultWorkspace();
-        }
-        return resolveWorkspaceScope(parent, principal, deviceIdentified);
+        return new RpcFilesystemScope.DefaultWorkspace();
     }
 
-    private String createEnvironmentMemory(String deviceIdentified, String principal) {
-        SocketSessionMetadata session = getSession(principal, deviceIdentified);
+    private String getEnvironmentMemory(String id, Map<String, Object> variables) {
+        try {
+            Template template = new Template(
+                    id,
+                    aiAppConfig.getEnvironmentMemoryPrompt().getClient(),
+                    new Configuration(Configuration.DEFAULT_INCOMPATIBLE_IMPROVEMENTS)
+            );
+            return FreeMarkerTemplateUtils.processTemplateIntoString(template, variables);
+        } catch (Exception e) {
+            log.warn("获取环境记忆出现错误", e);
+            return null;
+        }
+    }
+
+    private String createEnvironmentMemory(AgentExecutionMetadata execution) {
+        SocketSessionMetadata session = getSession(execution.getToken().getName(), execution.getDeviceIdentified());
         if (Objects.isNull(session)) {
             return null;
         }
@@ -209,7 +209,6 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
 
         UserAgent userAgent = DeviceUtils.getDevice(userAgentValue);
         String operatingSystemName = userAgent.get(UserAgent.OPERATING_SYSTEM_NAME).getValue();
-        String operatingSystemClass = userAgent.get(UserAgent.OPERATING_SYSTEM_CLASS).getValue();
         if (StringUtils.isBlank(operatingSystemName)) {
             return null;
         }
@@ -219,12 +218,13 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
             return null;
         }
 
-        return MessageFormat.format(
-                "客户端环境：操作系统 {0}（{1}），默认 shell 为 {2}，文件系统根路径为 {3}，所有文件路径以 {3} 为根，执行命令时请使用与 {2} 匹配的语法。",
-                operatingSystemName,
-                operatingSystemClass,
-                executeShell,
-                ShellPathPolicy.SANDBOX_WORKSPACE_PREFIX
+        Map<String, Object> variables = Map.of(
+                UserAgent.class.getSimpleName(),userAgent,
+                SocketSessionMetadata.EXECUTE_SHELL_METADATA_NAME, executeShell,
+                ShellPathPolicy.class.getSimpleName(), ShellPathPolicy.SANDBOX_WORKSPACE_PREFIX,
+                SourceOfTruthFileSystemFactory.WORKSPACE_DIR, execution.getWorkspace()
         );
+
+        return getEnvironmentMemory(executeShell, variables);
     }
 }
