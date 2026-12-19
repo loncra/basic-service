@@ -286,6 +286,7 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
                 .sysPrompt(aiAppConfig.getSystemPrompt())
                 .model(model)
                 .enableMetaTool(true)
+                .disableDefaultWorkspaceSkills()
                 .stateStore(getAgentStateStore(execution))
                 .compaction(aiAppConfig.toCompactionConfig())
                 .transcriptTenant(SourceOfTruthFileSystemFactory.TRANSCRIPTS_DIR)
