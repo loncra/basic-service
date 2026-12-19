@@ -4,14 +4,13 @@ import cn.hutool.core.text.AntPathMatcher;
 import com.fasterxml.jackson.core.type.TypeReference;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
-import io.agentscope.harness.agent.filesystem.CompositeFilesystem;
 import io.agentscope.harness.agent.filesystem.model.FileData;
 import io.agentscope.harness.agent.filesystem.model.LsResult;
 import io.agentscope.harness.agent.filesystem.model.ReadResult;
 import io.agentscope.harness.agent.filesystem.model.WriteResult;
+import io.agentscope.harness.agent.workspace.WorkspaceConstants;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
-import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
@@ -27,7 +26,9 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.stereotype.Component;
 
-import java.util.*;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Objects;
 
 @Slf4j
 @Component
@@ -36,15 +37,9 @@ public class SourceOfTruthFileSystemFactory {
 
     private static final String EMPTY_FILE = "System reminder: File exists but has empty contents";
 
-    public static final String BUS_DIR = "bus";
-
     public static final String TRANSCRIPTS_DIR = "transcripts";
 
-    public static final String HARNESS_BUS_PREFIX = ".agentscope";
-
     public static final String WORKSPACE_DIR = "workspace";
-
-    public static final String SKILL_DIR = "skill";
 
     public static final String CONVERSATIONS_DIR = "conversations";
 
@@ -64,13 +59,13 @@ public class SourceOfTruthFileSystemFactory {
     public static final String PRINCIPAL_UNSAFE_PATTERN = "[^a-zA-Z0-9_\\-.]";
 
     public static final List<UserLevelRoute> USER_LEVEL_ROUTES = List.of(
-            //new UserLevelRoute(WorkspaceConstants.MEMORY_MD, WorkspaceConstants.MEMORY_DIR),
-            //new UserLevelRoute(WorkspaceConstants.MEMORY_DIR + AntPathMatcher.DEFAULT_PATH_SEPARATOR, WorkspaceConstants.MEMORY_DIR),
-            //new UserLevelRoute(WorkspaceConstants.AGENTS_DIR + AntPathMatcher.DEFAULT_PATH_SEPARATOR, WorkspaceConstants.AGENTS_DIR),
-            //new UserLevelRoute(WorkspaceConstants.SKILLS_DIR + AntPathMatcher.DEFAULT_PATH_SEPARATOR, WorkspaceConstants.SKILLS_DIR),
-            //new UserLevelRoute(HARNESS_BUS_PREFIX + AntPathMatcher.DEFAULT_PATH_SEPARATOR, BUS_DIR),
-            //new UserLevelRoute(TRANSCRIPTS_DIR + AntPathMatcher.DEFAULT_PATH_SEPARATOR, TRANSCRIPTS_DIR),
-            //new UserLevelRoute(WORKSPACE_DIR + AntPathMatcher.DEFAULT_PATH_SEPARATOR, WORKSPACE_DIR)
+            new UserLevelRoute(WorkspaceConstants.AGENTS_MD, WorkspaceConstants.AGENTS_MD),
+            new UserLevelRoute(WorkspaceConstants.MEMORY_MD, WorkspaceConstants.MEMORY_MD),
+            new UserLevelRoute(WorkspaceConstants.TOOLS_JSON, WorkspaceConstants.TOOLS_JSON),
+            new UserLevelRoute(WorkspaceConstants.MEMORY_DIR + AntPathMatcher.DEFAULT_PATH_SEPARATOR, WorkspaceConstants.MEMORY_DIR),
+            new UserLevelRoute(WorkspaceConstants.KNOWLEDGE_DIR + AntPathMatcher.DEFAULT_PATH_SEPARATOR, WorkspaceConstants.KNOWLEDGE_DIR),
+            new UserLevelRoute(WorkspaceConstants.AGENTS_DIR + AntPathMatcher.DEFAULT_PATH_SEPARATOR, WorkspaceConstants.AGENTS_DIR),
+            new UserLevelRoute(TRANSCRIPTS_DIR + AntPathMatcher.DEFAULT_PATH_SEPARATOR, TRANSCRIPTS_DIR)
     );
 
     private final List<SourceOfTruthFileSystemResolver> resolvers;
@@ -134,28 +129,46 @@ public class SourceOfTruthFileSystemFactory {
         return getSourceOfTruthFileSystem(execution, String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, paths));
     }
 
-    public String getWorkspaceDir(
-            BasicAgentExecutionMetadata execution,
+    public String getCloudWorkspaceDir(
             AgentConversationEntity workspace
     ) {
         String baseStore;
         if (OwnershipEnum.USER.equals(workspace.getOwnership())) {
-            baseStore = segment(execution.getToken().getName());
+            baseStore = segment(workspace.getPrincipal());
         } else if (OwnershipEnum.ENTERPRISE.equals(workspace.getOwnership())) {
-            baseStore = PrincipalDetailsConstants.getTenantId(execution.getToken());
+            baseStore = workspace.getTenantId();
         } else {
             throw new SystemException("不支持 [" + workspace.getOwnership() + "] 的获取工作空间目录操作");
         }
         return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, baseStore, WORKSPACE_DIR, workspace.getId());
     }
 
+    public AbstractFilesystem getWorkspaceDataFilesystem(
+            AuditAuthenticationToken token,
+            String deviceIdentified,
+            AgentConversationEntity workspace,
+            String dir
+    ) {
+        String defaultBackend = getCloudWorkspaceDir(workspace) + CastUtils.UNDERSCORE + RestResult.DEFAULT_DATA_NAME;
+
+        BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
+        execution.setToken(token);
+        execution.setDeviceIdentified(deviceIdentified);
+        execution.setChannel(workspace.toIdNameValueMetadata().getValue());
+
+        String relativePath = String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, defaultBackend, Strings.CS.removeStart(dir, AntPathMatcher.DEFAULT_PATH_SEPARATOR));
+
+        return getSourceOfTruthFileSystem(execution, relativePath);
+    }
+
+   /* @Deprecated
     public AbstractFilesystem getWorkspaceFilesystem(
             AuditAuthenticationToken token,
             String deviceIdentified,
             AgentConversationEntity workspace
     ) {
         Object roots = workspace.getMetadata()
-                .get(AgentChannelResolver.WORKSPACE_ROOTS_METADATA_KEY);
+                .get(AgentChannelResolver.WORKSPACE_ROOT_METADATA_KEY);
         List<String> paths = CastUtils.convertValue(
                 roots,
                 new TypeReference<>() {
@@ -182,7 +195,7 @@ public class SourceOfTruthFileSystemFactory {
                     routes
             );
         }
-    }
+    }*/
 
     public AbstractFilesystem getSourceOfTruthFileSystem(BasicAgentExecutionMetadata execution, String relativePath) {
         return resolvers.stream()

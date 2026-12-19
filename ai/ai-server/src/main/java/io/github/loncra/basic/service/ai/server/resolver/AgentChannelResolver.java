@@ -22,7 +22,7 @@ public interface AgentChannelResolver {
 
     String WORKSPACE_KEY_METADATA_KEY = "key";
 
-    String WORKSPACE_ROOTS_METADATA_KEY = "roots";
+    String WORKSPACE_ROOT_METADATA_KEY = "root";
 
     ExecutionChannelEnum getChannel();
 

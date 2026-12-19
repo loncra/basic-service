@@ -11,6 +11,7 @@ import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageRole
 import io.github.loncra.basic.service.ai.server.resolver.AgentRecordStore;
 
 import java.util.Comparator;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
@@ -179,12 +180,10 @@ public final class FilesystemAgentRecordStore implements AgentRecordStore {
             AbstractFilesystem store,
             String conversationId
     ) {
-        /*String json = FilesystemOptions.readText(store, SourceOfTruthFileSystemFactory.getMessageIndexFile(conversationId));
-        if (Objects.isNull(json) || json.isBlank()) {
+        List<String> result = SourceOfTruthFileSystemFactory.readObject(store, SourceOfTruthFileSystemFactory.getMessageIndexFile(conversationId), new TypeReference<>() {});
+        if (Objects.isNull(result)) {
             return new LinkedList<>();
         }
-        List<?> raw = SystemException.convertSupplier(() -> CastUtils.getObjectMapper().readValue(json, List.class));
-        return raw.stream().map(String::valueOf).collect(Collectors.toCollection(LinkedList::new));*/
-        return SourceOfTruthFileSystemFactory.readObject(store, SourceOfTruthFileSystemFactory.getMessageIndexFile(conversationId), new TypeReference<>() {});
+        return result;
     }
 }

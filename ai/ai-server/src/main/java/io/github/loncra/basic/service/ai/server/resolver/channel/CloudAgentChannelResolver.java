@@ -9,8 +9,8 @@ import io.agentscope.harness.agent.filesystem.CompositeFilesystem;
 import io.agentscope.harness.agent.filesystem.RoutedSandboxFilesystem;
 import io.agentscope.harness.agent.filesystem.sandbox.AbstractSandboxFilesystem;
 import io.agentscope.harness.agent.skill.WorkspaceSkillRepository;
-import io.agentscope.harness.agent.workspace.WorkspaceConstants;
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.config.DockerSandboxConfig;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentResumeRequestBody;
@@ -18,6 +18,7 @@ import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConvers
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecuteMessageMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
+import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.SandboxTypeEnum;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFileSystemFactory;
 import io.github.loncra.basic.service.auth.api.enumerate.TerminalTypeEnum;
@@ -25,16 +26,15 @@ import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 import org.springframework.ui.freemarker.FreeMarkerTemplateUtils;
-import org.springframework.util.AntPathMatcher;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 @Slf4j
 @Component
@@ -78,6 +78,16 @@ public class CloudAgentChannelResolver extends AbstractAgentChannelResolver {
         variables.put(SandboxTypeEnum.class.getSimpleName(), aiAppConfig.getSandboxType());
         variables.put(Environment.class.getSimpleName(), environment);
 
+        String workspacePath = execution.getWorkspace().getMetadata().get(WORKSPACE_ROOT_METADATA_KEY).toString();
+
+        Function<String, AbstractFilesystem> storeBackend = dir -> sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(
+                execution.getToken(),
+                execution.getDeviceIdentified(),
+                execution.getWorkspace(),
+                dir
+        );
+        Map<String, AbstractFilesystem> routeMap = userLevelRouteMap(storeBackend);
+
         if (SandboxTypeEnum.DOCKER.equals(aiAppConfig.getSandboxType())) {
             //FIXME 以下流程有问题
             userLevelRouteMap(dir -> sourceOfTruthFileSystemFactory.getUserDataDirFilesystem(execution, dir))
@@ -86,8 +96,7 @@ public class CloudAgentChannelResolver extends AbstractAgentChannelResolver {
             variables.put(DockerSandboxConfig.class.getSimpleName(), aiAppConfig.getDocker().getImage());
 
         } else {
-            AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getWorkspaceFilesystem(execution.getToken(), execution.getDeviceIdentified(), execution.getWorkspace());
-            Map<String, AbstractFilesystem> routeMap = userLevelRouteMap(dir -> sourceOfTruthFileSystemFactory.getUserDataDirFilesystem(execution, dir));
+            AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getSourceOfTruthFileSystem(execution, workspacePath);
             if (filesystem instanceof AbstractSandboxFilesystem sandbox) {
                 RoutedSandboxFilesystem routedSandboxFilesystem = new RoutedSandboxFilesystem(sandbox,routeMap);
                 builder.abstractFilesystem(routedSandboxFilesystem);
@@ -96,9 +105,9 @@ public class CloudAgentChannelResolver extends AbstractAgentChannelResolver {
                 builder.abstractFilesystem(compositeFilesystem);
             }
         }
-        String workspace = sourceOfTruthFileSystemFactory.getWorkspaceDir(execution, execution.getWorkspace());
+
         return builder.environmentMemory(getEnvironmentMemory(execution.getWorkspace().getId(), variables))
-                .workspace(workspace)
+                .workspace(workspacePath)
                 .build();
     }
 
@@ -113,20 +122,16 @@ public class CloudAgentChannelResolver extends AbstractAgentChannelResolver {
     }
 
     @Override
-    protected void preCreateWorkspace(
+    protected void preCreateConversation(
             AgentConversationEntity workspace,
             BasicAgentExecutionMetadata execution
     ) {
-        if (workspace.getMetadata().containsKey(WORKSPACE_ROOTS_METADATA_KEY)) {
+
+        if (AgentConversationTypeEnum.WORKSPACE_CONVERSATION.equals(workspace.getType())) {
             return;
         }
-        String path = sourceOfTruthFileSystemFactory.getWorkspaceDir(execution, workspace);
-        workspace.getMetadata().put(WORKSPACE_ROOTS_METADATA_KEY, List.of(path));
-
-        AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getSourceOfTruthFileSystem(execution, path);
-        filesystem.write(execution.toRuntimeContext(this), WorkspaceConstants.AGENTS_MD, StringUtils.EMPTY);
-        filesystem.write(execution.toRuntimeContext(this), WorkspaceConstants.TOOLS_JSON, StringUtils.EMPTY);
-        filesystem.write(execution.toRuntimeContext(this), String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, WorkspaceConstants.KNOWLEDGE_DIR, WorkspaceConstants.KNOWLEDGE_MD), StringUtils.EMPTY);
+        String path = sourceOfTruthFileSystemFactory.getCloudWorkspaceDir(workspace);
+        workspace.getMetadata().put(WORKSPACE_ROOT_METADATA_KEY, path);
     }
 
     @Override
@@ -135,20 +140,11 @@ public class CloudAgentChannelResolver extends AbstractAgentChannelResolver {
 
         if (OwnershipEnum.ENTERPRISE.equals(execution.getWorkspace().getOwnership())) {
             AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getEnterpriseDataDriFilesystem(execution);
-            result.add(new WorkspaceSkillRepository(filesystem, SourceOfTruthFileSystemFactory.SKILL_DIR));
+            result.add(new WorkspaceSkillRepository(filesystem, PluginTypeEnum.SKILL.getValue()));
         }
 
         AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getUserDataDirFilesystem(execution);
-        result.add(new WorkspaceSkillRepository(filesystem, SourceOfTruthFileSystemFactory.SKILL_DIR));
-
-        AbstractFilesystem workspaceFilesystem = sourceOfTruthFileSystemFactory.getWorkspaceFilesystem(
-                execution.getToken(),
-                execution.getDeviceIdentified(),
-                execution.getWorkspace()
-        );
-        WorkspaceSkillRepository skillRepository = new WorkspaceSkillRepository(workspaceFilesystem, SourceOfTruthFileSystemFactory.SKILL_DIR);
-        skillRepository.setWriteable(true);
-        result.add(skillRepository);
+        result.add(new WorkspaceSkillRepository(filesystem, PluginTypeEnum.SKILL.getValue()));
 
         return result;
     }

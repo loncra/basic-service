@@ -12,7 +12,10 @@ import io.agentscope.core.state.AgentState;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
+import io.agentscope.harness.agent.skill.WorkspaceSkillRepository;
+import io.agentscope.harness.agent.workspace.WorkspaceConstants;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.config.AiAppConfig;
 import io.github.loncra.basic.service.ai.server.config.ConversationConfig;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
@@ -48,6 +51,7 @@ import io.github.loncra.framework.spring.security.core.authentication.token.Audi
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.util.AntPathMatcher;
 
 import java.util.*;
 import java.util.function.Function;
@@ -213,24 +217,52 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
             entity.setOwnership(body.getOwnership());
             entity.getMetadata().putAll(body.getMetadata());
 
-            preCreateWorkspace(entity, execution);
+            preCreateConversation(entity, execution);
             getAgentRecordStore().insertConversation(entity, execution);
+            postCreateConversation(entity, execution);
         } else {
             entity = getAgentRecordStore().getConversation(execution, body.getId());
             entity.setName(body.getName());
             entity.getMetadata().putAll(body.getMetadata());
 
-            preCreateWorkspace(entity, execution);
+            preUpdateConversation(entity, execution);
             getAgentRecordStore().updateConversation(entity, execution);
         }
 
         return entity;
     }
 
-    protected abstract void preCreateWorkspace(
+    protected void postCreateConversation(
+            AgentConversationEntity entity,
+            BasicAgentExecutionMetadata execution
+    ) {
+        if (AgentConversationTypeEnum.WORKSPACE_CONVERSATION.equals(entity.getType())) {
+            return;
+        }
+
+        AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(
+                execution.getToken(),
+                execution.getDeviceIdentified(),
+                entity,
+                StringUtils.EMPTY
+        );
+        filesystem.write(execution.toRuntimeContext(this), WorkspaceConstants.AGENTS_MD, StringUtils.EMPTY);
+        filesystem.write(execution.toRuntimeContext(this), WorkspaceConstants.MEMORY_MD, StringUtils.EMPTY);
+        filesystem.write(execution.toRuntimeContext(this), WorkspaceConstants.TOOLS_JSON, StringUtils.EMPTY);
+        filesystem.write(execution.toRuntimeContext(this), String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, WorkspaceConstants.KNOWLEDGE_DIR, WorkspaceConstants.KNOWLEDGE_MD), StringUtils.EMPTY);
+    }
+
+    protected abstract void preCreateConversation(
             AgentConversationEntity workspace,
             BasicAgentExecutionMetadata execution
     );
+
+    protected void preUpdateConversation(
+            AgentConversationEntity workspace,
+            BasicAgentExecutionMetadata execution
+    ) {
+
+    }
 
     @Override
     public HarnessAgent createHarnessAgent(AgentExecutionMetadata execution) {
@@ -239,6 +271,15 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
                 execution.getAssistantMessage().getModel(),
                 execution.getUserMessage().getMetadata()
         );
+
+        AbstractFilesystem workspaceFilesystem = sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(
+                execution.getToken(),
+                execution.getDeviceIdentified(),
+                execution.getWorkspace(),
+                StringUtils.EMPTY
+        );
+        WorkspaceSkillRepository skillRepository = new WorkspaceSkillRepository(workspaceFilesystem, PluginTypeEnum.SKILL.getValue());
+        skillRepository.setWriteable(true);
 
         HarnessAgent.Builder builder = HarnessAgent.builder()
                 .name(AiAppConfig.DEFAULT_AGENT_NAME)
@@ -249,6 +290,7 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
                 .compaction(aiAppConfig.toCompactionConfig())
                 .transcriptTenant(SourceOfTruthFileSystemFactory.TRANSCRIPTS_DIR)
                 .skillRepositories(getAgentSkillRepositories(execution))
+                .skillRepository(skillRepository)
                 .middlewares(middlewares);
         AgentMessageEntity assistant = execution.getAssistantMessage();
 

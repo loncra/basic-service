@@ -611,6 +611,7 @@ public class AgentManager {
         BasicAgentExecutionMetadata basic = new BasicAgentExecutionMetadata();
         basic.setChannel(metadata.getValue());
         basic.setDeviceIdentified(deviceIdentified);
+        basic.setToken(token);
 
         getChannelResolver(metadata.getValue()).getAgentStateStore(basic)
                 .delete(SourceOfTruthFileSystemFactory.segment(conversation.getPrincipal()), conversation.getId());

@@ -24,6 +24,7 @@ import io.github.loncra.framework.commons.exception.SystemException;
 import io.github.loncra.framework.commons.id.metadata.IdNameValueMetadata;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.LinkedList;
@@ -82,7 +83,7 @@ public abstract class AbstractPluginResolver implements PluginResolver {
             execution.setDeviceIdentified(deviceIdentified);
             execution.setToken(token);
             execution.setChannel(workspace.toIdNameValueMetadata().getValue());
-            AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getWorkspaceFilesystem(token, deviceIdentified, workspace);
+            AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(token, deviceIdentified, workspace, StringUtils.EMPTY);
             List<UserPluginInstallMetadata> workspacePluginInstalls = readData(filesystem);
             boolean write = workspacePluginInstalls.removeIf(s -> s.getPackageId().equals(metadata.getPackageId()) && s.getOwnership().equals(metadata.getOwnership()));
             if (write) {
@@ -160,11 +161,19 @@ public abstract class AbstractPluginResolver implements PluginResolver {
 
         for (AgentConversationEntity workspace : workspaces) {
             IdNameValueMetadata<String, ExecutionChannelEnum> idNameValueMetadata = workspace.toIdNameValueMetadata();
+
             BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
             execution.setDeviceIdentified(deviceIdentified);
             execution.setToken(token);
             execution.setChannel(idNameValueMetadata.getValue());
-            AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getWorkspaceFilesystem(token, deviceIdentified, workspace);
+
+            AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(
+                    token,
+                    deviceIdentified,
+                    workspace,
+                    StringUtils.EMPTY
+            );
+
             List<UserPluginInstallMetadata> workspacePluginInstalls = readData(filesystem);
             for (UserPluginInstallMetadata workspacePluginInstall : workspacePluginInstalls) {
                 Optional<PluginInstallMetadata> currentInstall = result.stream()
@@ -209,7 +218,12 @@ public abstract class AbstractPluginResolver implements PluginResolver {
             AgentConversationEntity workspaceEntity = agentManager.getChannelResolver(execution.getChannel())
                     .getAgentRecordStore()
                     .getConversation(execution, workspaceInstall.getWorkspaceId());
-            filesystem = sourceOfTruthFileSystemFactory.getWorkspaceFilesystem(token, deviceIdentified, workspaceEntity);
+            filesystem = sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(
+                    token,
+                    deviceIdentified,
+                    workspaceEntity,
+                    StringUtils.EMPTY
+            );
         } else {
             execution.setChannel(ExecutionChannelEnum.CLOUD);
             filesystem = sourceOfTruthFileSystemFactory.getCloudFilesystem(metadata.getOwnership(), execution);

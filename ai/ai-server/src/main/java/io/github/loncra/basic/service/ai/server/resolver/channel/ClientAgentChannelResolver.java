@@ -5,12 +5,11 @@ import freemarker.template.Template;
 import io.agentscope.core.skill.repository.AgentSkillRepository;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
-import io.agentscope.harness.agent.filesystem.CompositeFilesystem;
 import io.agentscope.harness.agent.filesystem.RoutedSandboxFilesystem;
-import io.agentscope.harness.agent.filesystem.sandbox.AbstractSandboxFilesystem;
 import io.agentscope.harness.agent.skill.WorkspaceSkillRepository;
 import io.agentscope.harness.agent.skill.runtime.ShellPathPolicy;
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatResponseBody;
@@ -111,7 +110,7 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
     }
 
     @Override
-    protected void preCreateWorkspace(
+    protected void preCreateConversation(
             AgentConversationEntity workspace,
             BasicAgentExecutionMetadata execution
     ) {
@@ -127,7 +126,7 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
         if (StringUtils.isBlank(clientHome)) {
             return;
         }
-        workspace.getMetadata().put(WORKSPACE_ROOTS_METADATA_KEY, List.of(clientHome));
+        workspace.getMetadata().put(WORKSPACE_ROOT_METADATA_KEY, clientHome);
     }
 
     @Override
@@ -137,17 +136,7 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
         BasicAgentExecutionMetadata basicAgentExecution = CastUtils.of(executionMetadata, BasicAgentExecutionMetadata.class);
         basicAgentExecution.setChannel(ExecutionChannelEnum.CLOUD);
         AbstractFilesystem cloudUserDataFilesystem = sourceOfTruthFileSystemFactory.getUserDataDirFilesystem(basicAgentExecution);
-        result.add(new WorkspaceSkillRepository(cloudUserDataFilesystem, SourceOfTruthFileSystemFactory.SKILL_DIR));
-
-        RpcFilesystemScope workspaceScope = resolveWorkspaceScope(executionMetadata);
-        ClientRpcSandboxFilesystem workspacePipe = new ClientRpcSandboxFilesystem(
-                socketServiceClient,
-                executionMetadata.getDeviceIdentified(),
-                workspaceScope
-        );
-        WorkspaceSkillRepository workspaceSkillRepository = new WorkspaceSkillRepository(workspacePipe, SourceOfTruthFileSystemFactory.SKILL_DIR);
-        workspaceSkillRepository.setWriteable(true);
-        result.add(workspaceSkillRepository);
+        result.add(new WorkspaceSkillRepository(cloudUserDataFilesystem, PluginTypeEnum.SKILL.getValue()));
 
         return result;
     }
@@ -157,14 +146,26 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
             HarnessAgent.Builder builder,
             AgentExecutionMetadata execution
     ) {
-        AbstractFilesystem workspaceFilesystem = sourceOfTruthFileSystemFactory.getWorkspaceFilesystem(execution.getToken(), execution.getDeviceIdentified(), execution.getWorkspace());
-        Function<String, AbstractFilesystem> storeBackend = dir -> sourceOfTruthFileSystemFactory.getUserDataDirFilesystem(execution,  dir);
-        if (workspaceFilesystem instanceof AbstractSandboxFilesystem sandboxFilesystem) {
-            builder.abstractFilesystem(new RoutedSandboxFilesystem(sandboxFilesystem, userLevelRouteMap(storeBackend)));
-        } else {
-            builder.abstractFilesystem(new CompositeFilesystem(workspaceFilesystem, userLevelRouteMap(storeBackend)));
-        }
-        return builder.environmentMemory(createEnvironmentMemory(execution)).build();
+
+        RpcFilesystemScope workspaceScope = resolveWorkspaceScope(execution.getWorkspace());
+        ClientRpcSandboxFilesystem workspacePipe = new ClientRpcSandboxFilesystem(
+                socketServiceClient,
+                execution.getDeviceIdentified(),
+                workspaceScope
+        );
+
+        Function<String, AbstractFilesystem> storeBackend = dir -> sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(
+                execution.getToken(),
+                execution.getDeviceIdentified(),
+                execution.getWorkspace(),
+                dir
+        );
+
+        return builder
+                .workspace(execution.getWorkspace().getName())
+                .abstractFilesystem(new RoutedSandboxFilesystem(workspacePipe, userLevelRouteMap(storeBackend)))
+                .environmentMemory(createEnvironmentMemory(execution))
+                .build();
     }
 
     @Override
@@ -173,10 +174,10 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
     }
 
     private RpcFilesystemScope resolveWorkspaceScope(
-            AgentExecutionMetadata execution
+            AgentConversationEntity workspace
     ) {
-        String key = Objects.toString(execution.getWorkspace().getMetadata().get(WORKSPACE_KEY_METADATA_KEY), null);
-        if (AgentConversationTypeEnum.CUSTOMIZE_WORKSPACE.equals(execution.getWorkspace().getType()) && StringUtils.isNotBlank(key)) {
+        String key = Objects.toString(workspace.getMetadata().get(WORKSPACE_KEY_METADATA_KEY), null);
+        if (AgentConversationTypeEnum.CUSTOMIZE_WORKSPACE.equals(workspace.getType()) && StringUtils.isNotBlank(key)) {
             return new RpcFilesystemScope.CustomWorkspace(key);
         }
         return new RpcFilesystemScope.DefaultWorkspace();
