@@ -1,17 +1,9 @@
 package io.github.loncra.basic.service.ai.server.config;
 
-import io.github.loncra.framework.commons.TimeProperties;
-import io.github.loncra.framework.commons.id.metadata.IdValueMetadata;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
-
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 技能配置
@@ -27,12 +19,6 @@ public class SkillConfig {
     private String repositoryPath = "./.skill/repository";
 
     private String releasePath = "./.skill/release/";
-
-    /*private McpAssociatedConfig systemMcpAssociated = McpAssociatedConfig.of("./.skill/mcp-associated/system");
-
-    private McpAssociatedConfig hubMcpAssociated = McpAssociatedConfig.of("./.skill/mcp-associated/hub");*/
-
-    private boolean autoReload = true;
 
     private String filename = "SKILL.md";
 
@@ -76,14 +62,4 @@ public class SkillConfig {
             </#if>
             """;
 
-    private Map<String, List<IdValueMetadata<String, String>>> descriptionMap = new LinkedHashMap<>();
-
-    @Data
-    @RequiredArgsConstructor(staticName = "of")
-    public static class McpAssociatedConfig {
-
-        private final String path;
-
-        private TimeProperties timeout = new TimeProperties(3, TimeUnit.MINUTES);
-    }
 }

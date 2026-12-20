@@ -17,8 +17,6 @@ import io.github.loncra.framework.commons.CastUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
 
 @Component
 @RequiredArgsConstructor
@@ -43,9 +41,8 @@ public class McpPluginResolver extends AbstractPluginResolver {
         } else if (ApiKeyModeEnum.MANUAL.equals(metadata.getAuthMode())) {
             userInstall.setStatus(PluginInstallStatusEnum.PENDING);
             AiMcpPackageEntity mcpEntity =  CastUtils.cast(getPluginPackage(userInstall.getPackageId()));
-            Map<String, Object> config = new LinkedHashMap<>();
-            metadata.getConfig().forEach(item -> config.put(item.getId(), item.getValue()));
-            AbstractMcpClientTransportMetadata transport = mcpEntity.obtainMetadata().obtainClientTransport(config);
+            AbstractMcpClientTransportMetadata transport = mcpEntity.obtainMetadata()
+                    .obtainClientTransport(mcpEntity.obtainClientDefaultConfig(userInstall.getMetadata()));
             aiMcpPackageService.createMcpClientWrapper(mcpEntity.getPackageKey(), transport)
                     .ifPresent(mcp -> this.validMcpClientWrapper(mcp, userInstall, mcpEntity));
         }

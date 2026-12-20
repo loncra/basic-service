@@ -7,11 +7,13 @@ import io.modelcontextprotocol.spec.McpSchema;
 import lombok.Getter;
 import reactor.core.publisher.Mono;
 
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 
 public class NoCloseMcpClientWrapper extends McpClientWrapper {
 
+    @Getter
     private final McpClientWrapper delegate;
 
     @Getter
@@ -22,6 +24,9 @@ public class NoCloseMcpClientWrapper extends McpClientWrapper {
 
     @Getter
     private final List<McpClarifyToolPolicyMetadata> toolClarifyPolicies;
+
+    @Getter
+    private List<McpSchema.Tool> lastTools = new LinkedList<>();
 
     public NoCloseMcpClientWrapper(
             McpClientWrapper delegate,
@@ -44,7 +49,7 @@ public class NoCloseMcpClientWrapper extends McpClientWrapper {
 
     @Override
     public Mono<List<McpSchema.Tool>> listTools() {
-        return delegate.listTools();
+        return delegate.listTools().doOnNext(s -> lastTools = s);
     }
 
     @Override

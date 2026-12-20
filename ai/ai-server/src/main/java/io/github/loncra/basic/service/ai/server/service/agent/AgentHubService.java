@@ -9,10 +9,12 @@ import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.PluginMetada
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.UserPluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.WorkspacePluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallWorkspaceScopeEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginOrderEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.body.UserPluginRequestBody;
+import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.resolver.PluginResolver;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
@@ -36,10 +38,10 @@ import java.util.*;
  * 插件广场：安装、卸载、启用/禁用与生效仲裁。
  *
  * <p>生效判定 = 安装记录 × 工作空间归属：企业行（tenant 级）只对企业归属空间生效，
- * 个人行（principal 级）对个人空间与客户端空间生效，并在企业空间作为叠加层；
- * 同一 (targetType, packageId) 冲突时按 企业行 &gt; 工作空间级 metadata &gt; 个人行 仲裁，
+ * 个人行（principal 级）对个人空间与客户端空间生效，并在企业空间作为叠加层。
  * 指定工作空间安装只写 {@code metadata["plugin"]}，不落 tb_ai_user_plugin_install 行。
- * 运行时（Skill/MCP Toolkit）接入不在当前范围
+ * 广场列表返回全部安装；运行时按当前工作空间过滤后再仲裁：
+ * 个人空间为 工作空间 &gt; 个人云端，企业空间为 工作空间 &gt; 企业云端 &gt; 个人云端。
  */
 @Slf4j
 @Service
@@ -169,6 +171,51 @@ public class AgentHubService {
             String deviceIdentified
     ) {
         return findInstalls(token, deviceIdentified, null);
+    }
+
+    /**
+     * 运行时安装：先按当前工作空间过滤，再按工作空间归属仲裁。
+     * 个人空间：工作空间 &gt; 个人云端；企业空间：工作空间 &gt; 企业云端 &gt; 个人云端。
+     */
+    public List<UserPluginInstallResponseBody> findRuntimeInstalls(
+            AuditAuthenticationToken token,
+            String deviceIdentified,
+            PluginTypeEnum type,
+            AgentConversationEntity workspace
+    ) {
+        List<UserPluginInstallResponseBody> installs = findInstalls(token, deviceIdentified, type);
+        if (CollectionUtils.isEmpty(installs) || Objects.isNull(workspace)) {
+            return List.of();
+        }
+        Map<String, UserPluginInstallResponseBody> winners = new LinkedHashMap<>();
+        installs.stream()
+                .filter(body -> appliesToWorkspace(body, workspace))
+                .sorted(Comparator.comparingInt(UserPluginInstallResponseBody::getOrder).reversed())
+                .forEach(body -> winners.putIfAbsent(body.getInstall().toPluginKey(), body));
+        return new LinkedList<>(winners.values());
+    }
+
+    private boolean appliesToWorkspace(
+            UserPluginInstallResponseBody body,
+            AgentConversationEntity workspace
+    ) {
+        PluginInstallMetadata install = body.getInstall();
+        if (install instanceof WorkspacePluginInstallResponseBody workspaceInstall) {
+            return workspaceInstall.getWorkspaces()
+                    .stream()
+                    .filter(s -> s.getEnabled().toBoolean())
+                    .filter(s -> PluginInstallStatusEnum.ACTIVATED.equals(s.getStatus()))
+                    .anyMatch(item -> workspace.getId().equals(item.getId()));
+        }
+        if (install instanceof UserPluginInstallMetadata userInstall) {
+            if (Objects.isNull(userInstall.getEnabled())
+                    || !userInstall.getEnabled().toBoolean()
+                    || !PluginInstallStatusEnum.ACTIVATED.equals(userInstall.getStatus())) {
+                return false;
+            }
+            return !(OwnershipEnum.USER.equals(workspace.getOwnership()) && OwnershipEnum.ENTERPRISE.equals(install.getOwnership()));
+        }
+        return false;
     }
 
     public List<UserPluginInstallResponseBody> toResults(List<PluginInstallMetadata> pluginInstalls) {

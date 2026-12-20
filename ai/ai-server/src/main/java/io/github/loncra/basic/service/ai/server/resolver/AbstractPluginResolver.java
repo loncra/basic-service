@@ -178,6 +178,7 @@ public abstract class AbstractPluginResolver implements PluginResolver {
             for (UserPluginInstallMetadata workspacePluginInstall : workspacePluginInstalls) {
                 Optional<PluginInstallMetadata> currentInstall = result.stream()
                         .filter(s -> PluginInstallWorkspaceScopeEnum.SPECIFIED.equals(s.getScope()))
+                        .filter(s -> s.getOwnership().equals(workspacePluginInstall.getOwnership()))
                         .filter(s -> s.getPackageId().equals(workspacePluginInstall.getPackageId()))
                         .findFirst()
                         .map(s -> CastUtils.of(s, WorkspacePluginInstallResponseBody.class));

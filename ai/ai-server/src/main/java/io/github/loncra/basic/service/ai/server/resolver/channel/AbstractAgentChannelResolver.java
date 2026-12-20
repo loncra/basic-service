@@ -285,6 +285,7 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
                 .name(AiAppConfig.DEFAULT_AGENT_NAME)
                 .sysPrompt(aiAppConfig.getSystemPrompt())
                 .model(model)
+                .disableWebTools()
                 .enableMetaTool(true)
                 .disableDefaultWorkspaceSkills()
                 .stateStore(getAgentStateStore(execution))

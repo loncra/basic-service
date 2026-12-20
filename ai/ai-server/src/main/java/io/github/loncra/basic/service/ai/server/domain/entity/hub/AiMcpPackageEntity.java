@@ -3,6 +3,7 @@ package io.github.loncra.basic.service.ai.server.domain.entity.hub;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginPackageMetadata;
+import io.github.loncra.basic.service.ai.api.domain.metadata.hub.type.McpUserPluginInstallSource;
 import io.github.loncra.basic.service.ai.server.domain.metadata.McpPackageMetadata;
 import io.github.loncra.basic.service.commons.enumerate.ApiKeyModeEnum;
 import io.github.loncra.framework.commons.CastUtils;
@@ -12,9 +13,13 @@ import io.github.loncra.framework.mybatis.handler.JacksonJsonTypeHandler;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
+import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.collections4.MapUtils;
 import org.apache.ibatis.type.Alias;
 
 import java.io.Serial;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 
 /**
@@ -40,6 +45,8 @@ public class AiMcpPackageEntity extends PluginPackageMetadata {
 
     public static final String POSITION_KEY = "position";
 
+    public static final String CLARIFY_POLICIES_KEY = "clarifyPolicies";
+
     /**
      * 认证模式: 10. OAuth, 20. apiKey
      */
@@ -55,5 +62,34 @@ public class AiMcpPackageEntity extends PluginPackageMetadata {
 
     public McpPackageMetadata obtainMetadata() {
         return CastUtils.convertValue(getMetadata(), McpPackageMetadata.class);
+    }
+
+    /**
+     * 把安装凭据放到包 {@code authConfig.position} 对应的传输配置键下，
+     * 供 {@code configDefaultValue} 写入 headers / queryParams / env / args。
+     */
+    public Map<String, Object> obtainClientDefaultConfig(Map<String, Object> installMetadata) {
+        Map<String, Object> config = new LinkedHashMap<>();
+        if (ApiKeyModeEnum.NONE.equals(authMode) || MapUtils.isEmpty(installMetadata) || MapUtils.isEmpty(getMetadata())) {
+            return config;
+        }
+
+        McpUserPluginInstallSource source = CastUtils.convertValue(installMetadata, McpUserPluginInstallSource.class);
+        if (source == null || CollectionUtils.isEmpty(source.getConfig())) {
+            return config;
+        }
+
+        Object authConfig = getMetadata().get(AUTH_CONFIG_KEY);
+        if (authConfig == null) {
+            return config;
+        }
+
+        Map<String, Object> authMap = CastUtils.convertValue(authConfig, CastUtils.MAP_TYPE_REFERENCE);
+        if (MapUtils.isEmpty(authMap) || authMap.get(POSITION_KEY) == null) {
+            return config;
+        }
+
+        config.put(authMap.get(POSITION_KEY).toString(), source.getConfig());
+        return config;
     }
 }

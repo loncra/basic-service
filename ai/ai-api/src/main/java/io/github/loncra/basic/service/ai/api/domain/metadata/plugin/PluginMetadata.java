@@ -3,6 +3,7 @@ package io.github.loncra.basic.service.ai.api.domain.metadata.plugin;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallWorkspaceScopeEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
+import io.github.loncra.framework.commons.CacheProperties;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -34,4 +35,8 @@ public class PluginMetadata implements Serializable {
      * 指定工作空间时须与所选工作空间的归属一致，企业归属仅企业管理员可用
      */
     private OwnershipEnum ownership = OwnershipEnum.USER;
+
+    public String toPluginKey() {
+        return String.join(CacheProperties.DEFAULT_SEPARATOR, type.getValue(), packageId.toString());
+    }
 }
