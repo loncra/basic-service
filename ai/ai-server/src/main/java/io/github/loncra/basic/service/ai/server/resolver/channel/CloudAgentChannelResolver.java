@@ -130,7 +130,7 @@ public class CloudAgentChannelResolver extends AbstractAgentChannelResolver {
         if (AgentConversationTypeEnum.WORKSPACE_CONVERSATION.equals(workspace.getType())) {
             return;
         }
-        String path = sourceOfTruthFileSystemFactory.getCloudWorkspaceDir(workspace);
+        String path = sourceOfTruthFileSystemFactory.getWorkspaceDir(workspace);
         workspace.getMetadata().put(WORKSPACE_ROOT_METADATA_KEY, path);
     }
 

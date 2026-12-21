@@ -15,17 +15,17 @@ import io.github.loncra.basic.service.ai.api.domain.body.WorkspacePluginInstallR
 import io.github.loncra.basic.service.ai.api.domain.metadata.mcp.AbstractMcpClientTransportMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.PluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.UserPluginInstallMetadata;
+import io.github.loncra.basic.service.ai.api.enumerate.hub.PackageTypeEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.config.SkillConfig;
 import io.github.loncra.basic.service.ai.server.domain.NoCloseMcpClientWrapper;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiMcpPackageEntity;
-import io.github.loncra.basic.service.ai.server.domain.metadata.McpPackageMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.McpSkillGenerateMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.clarify.McpClarifyToolPolicyMetadata;
-import io.github.loncra.basic.service.ai.server.service.agent.AgentHubService;
+import io.github.loncra.basic.service.ai.server.service.agent.UserPluginInstallManager;
 import io.github.loncra.basic.service.ai.server.service.hub.AiMcpPackageService;
 import io.github.loncra.framework.commons.CastUtils;
 import lombok.RequiredArgsConstructor;
@@ -51,7 +51,7 @@ public class McpClientRegistrationMiddleware implements MiddlewareBase {
 
     private final AiMcpPackageService aiMcpPackageService;
 
-    private final AgentHubService agentHubService;
+    private final UserPluginInstallManager userPluginInstallManager;
 
     private final SkillConfig skillConfig;
 
@@ -71,7 +71,7 @@ public class McpClientRegistrationMiddleware implements MiddlewareBase {
         }
         AgentExecutionMetadata agentExecutionMetadata = ctx.get(AgentExecutionMetadata.class);
         AgentConversationEntity workspace = agentExecutionMetadata.getWorkspace();
-        List<UserPluginInstallResponseBody> bodies = agentHubService.findRuntimeInstalls(
+        List<UserPluginInstallResponseBody> bodies = userPluginInstallManager.findRuntimeInstalls(
                 agentExecutionMetadata.getToken(),
                 agentExecutionMetadata.getDeviceIdentified(),
                 PluginTypeEnum.MCP,
@@ -131,13 +131,9 @@ public class McpClientRegistrationMiddleware implements MiddlewareBase {
             return null;
         }
 
-        McpPackageMetadata mcpPackageMetadata = mcpPackage.obtainMetadata();
-
         return new NoCloseMcpClientWrapper(
                 mcpClientWrapper,
-                mcpPackage,
-                mcpPackageMetadata.getClarifyPolicies(),
-                mcpPackage.getDynamicActivation().toBoolean()
+                mcpPackage
         );
     }
 
@@ -160,15 +156,19 @@ public class McpClientRegistrationMiddleware implements MiddlewareBase {
         }
 
         if (mcpClientWrapper instanceof NoCloseMcpClientWrapper noClose
-                && noClose.isDynamicActivation()) {
+                && noClose.getMetadata().getDynamicActivation().toBoolean()) {
             toolkit.createToolGroup(
                     noClose.getName(),
                     getDescription(noClose),
                     false
             );
+            McpClientWrapper delegate = noClose;
+            if (PackageTypeEnum.HUB.equals(noClose.getMetadata().getType())) {
+                delegate = noClose.getDelegate();
+            }
             toolkit.registration()
-                    .mcpClient(noClose.getDelegate())
-                    .group(mcpClientWrapper.getName())
+                    .mcpClient(delegate)
+                    .group(noClose.getName())
                     .apply();
             return;
         }
@@ -195,8 +195,10 @@ public class McpClientRegistrationMiddleware implements MiddlewareBase {
                 wrapper.listTools().block();
             }
             model.setTools(wrapper.getLastTools());
-            if (Objects.nonNull(wrapper.getToolClarifyPolicies())) {
-                List<McpClarifyToolPolicyMetadata> enabledPolicies = wrapper.getToolClarifyPolicies()
+            if (Objects.nonNull(wrapper.getMetadata().obtainMetadata().getClarifyPolicies())) {
+                List<McpClarifyToolPolicyMetadata> enabledPolicies = wrapper.getMetadata()
+                        .obtainMetadata()
+                        .getClarifyPolicies()
                         .stream()
                         .filter(s -> s.getEnabled().toBoolean())
                         .toList();

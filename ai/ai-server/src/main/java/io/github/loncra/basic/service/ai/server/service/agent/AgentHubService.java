@@ -3,20 +3,15 @@ package io.github.loncra.basic.service.ai.server.service.agent;
 import io.github.loncra.basic.service.ai.api.domain.body.PluginInstallWorkspaceBody;
 import io.github.loncra.basic.service.ai.api.domain.body.UserPluginInstallResponseBody;
 import io.github.loncra.basic.service.ai.api.domain.body.WorkspacePluginInstallResponseBody;
-import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginPackageMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.PluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.PluginMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.UserPluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.WorkspacePluginInstallMetadata;
-import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
-import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallStatusEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallWorkspaceScopeEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginOrderEnum;
-import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.body.UserPluginRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
-import io.github.loncra.basic.service.ai.server.resolver.PluginResolver;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
@@ -30,9 +25,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.util.*;
+import java.util.LinkedList;
+import java.util.List;
+import java.util.Objects;
 
 /**
  * 插件广场：安装、卸载、启用/禁用与生效仲裁。
@@ -52,16 +48,10 @@ public class AgentHubService {
 
     private final SnowflakeIdGenerateService snowflakeIdGenerateService;
 
-    private final List<PluginResolver> pluginResolvers;
+    private final UserPluginInstallManager userPluginInstallManager;
 
-    public PluginResolver getPluginResolver(PluginTypeEnum targetType) {
-        return pluginResolvers.stream()
-                .filter(s -> s.getType().equals(targetType))
-                .findFirst()
-                .orElseThrow(() -> new SystemException("找不到类型为 [" + targetType + "] 的插件解析器"));
-    }
+    private final AgentManager agentManager;
 
-    @Transactional(rollbackFor = Exception.class)
     @Concurrent(value = CONCURRENT_PREFIX + "plugin:[#token.name]")
     public List<UserPluginInstallResponseBody> install(
             List<UserPluginRequestBody> bodies,
@@ -86,53 +76,76 @@ public class AgentHubService {
             SystemException.isTrue(PrincipalDetailsConstants.isEnterpriseOwner(token), "仅企业管理员可以安装企业插件");
         }
 
-        PluginResolver pluginResolver = getPluginResolver(body.getType());
         UserPluginInstallMetadata entity = CastUtils.of(body, UserPluginInstallMetadata.class);
         entity.setId(snowflakeIdGenerateService.generateSnowflakeId());
 
-        pluginResolver.removeFromWorkspace(entity, token, deviceIdentified);
-        pluginResolver.removeFromCloud(entity, token, deviceIdentified);
+        uninstallAll(token, deviceIdentified, body);
 
         if (PluginInstallWorkspaceScopeEnum.ALL.equals(body.getScope())) {
-            pluginResolver.install(entity, token, deviceIdentified);
-            return toResult(entity, OwnershipEnum.ENTERPRISE.equals(scope) ? PluginOrderEnum.ENTERPRISE.getValue() : PluginOrderEnum.USER.getValue());
+            userPluginInstallManager.install(entity, token, deviceIdentified);
+            return userPluginInstallManager.toResult(entity, OwnershipEnum.ENTERPRISE.equals(scope) ? PluginOrderEnum.ENTERPRISE.getValue() : PluginOrderEnum.USER.getValue());
         } else {
             SystemException.isTrue(CollectionUtils.isNotEmpty(body.getWorkspaces()), () -> new ServiceException("指定工作空间数据不能为空"));
-            for (PluginInstallWorkspaceBody workspace : body.getWorkspaces()) {
-                WorkspacePluginInstallMetadata userInstall = CastUtils.of(entity, WorkspacePluginInstallMetadata.class);
-                userInstall.setMetadata(workspace.getMetadata());
-                userInstall.setId(snowflakeIdGenerateService.generateSnowflakeId());
-                userInstall.setEnabled(workspace.getEnabled());
-                userInstall.setWorkspaceId(workspace.getId());
-                userInstall.setExecuteChannel(workspace.getValue());
+            for (PluginInstallWorkspaceBody b : body.getWorkspaces()) {
+                BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
+                execution.setDeviceIdentified(deviceIdentified);
+                execution.setToken(token);
+                execution.setChannel(b.getValue());
 
-                pluginResolver.install(userInstall, token, deviceIdentified);
+                AgentConversationEntity workspace = agentManager.getChannelResolver(b.getValue()).getAgentRecordStore().getConversation(execution, b.getId());
+
+                userPluginInstallManager.install(workspace, entity, token, deviceIdentified);
             }
-            PluginInstallMetadata result = pluginResolver.findByWorkspace(token, deviceIdentified).stream()
-                    .filter(s -> s.getType().equals(entity.getType()))
+
+            List<WorkspacePluginInstallMetadata> workspacePluginInstalls = agentManager.findWorkspaces(token, deviceIdentified).stream()
+                    .filter(s -> s.getOwnership().equals(entity.getOwnership()))
+                    .flatMap(s -> userPluginInstallManager.readDataFromWorkspaces(s, token, deviceIdentified, entity.getType()).stream())
                     .filter(s -> s.getPackageId().equals(entity.getPackageId()))
-                    .findFirst()
-                    .orElseThrow(() -> new SystemException("找不到 ID 为 [" + entity.getId() + "] 的 [" + entity.getType() + "] 插件安装响应"));
-            return toResult(result, PluginOrderEnum.WORKSPACE.getValue());
+                    .toList();
+
+            List<WorkspacePluginInstallResponseBody> result = userPluginInstallManager.convertWorkspacePluginInstallResponseBody(workspacePluginInstalls);
+
+            return userPluginInstallManager.toResult(result.getFirst(), PluginOrderEnum.WORKSPACE.getValue());
         }
+    }
+
+    private void uninstallAll(
+            AuditAuthenticationToken token,
+            String deviceIdentified,
+            UserPluginRequestBody body
+    ) {
+        PluginMetadata cloudMetadata = CastUtils.of(body, PluginMetadata.class);
+        cloudMetadata.setScope(PluginInstallWorkspaceScopeEnum.ALL);
+        uninstall(cloudMetadata, token, deviceIdentified);
+
+        PluginMetadata workspaceMetadata = CastUtils.of(body, PluginMetadata.class);
+        workspaceMetadata.setScope(PluginInstallWorkspaceScopeEnum.SPECIFIED);
+        uninstall(workspaceMetadata, token, deviceIdentified);
     }
 
     /**
      * 卸载广场插件。全部范围删安装行（企业行任意 owner 可卸，个人行仅本人）；
      * 指定范围移除所选工作空间 metadata 中的安装项。
      */
-    @Transactional(rollbackFor = Exception.class)
     @Concurrent(value = CONCURRENT_PREFIX + "plugin:[#token.name]")
     public void uninstall(
             PluginMetadata body,
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        PluginResolver pluginResolver = getPluginResolver(body.getType());
         if (PluginInstallWorkspaceScopeEnum.ALL.equals(body.getScope())) {
-            pluginResolver.removeFromCloud(body, token, deviceIdentified);
+            userPluginInstallManager.removeFromCloud(body, token, deviceIdentified);
         } else if (PluginInstallWorkspaceScopeEnum.SPECIFIED.equals(body.getScope())) {
-            pluginResolver.removeFromWorkspace(body, token, deviceIdentified);
+            List<AgentConversationEntity> workspaces = agentManager.findWorkspaces(token, deviceIdentified);
+
+            for (AgentConversationEntity workspace : workspaces) {
+                BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
+                execution.setDeviceIdentified(deviceIdentified);
+                execution.setToken(token);
+                execution.setChannel(workspace.toIdNameValueMetadata().getValue());
+
+                userPluginInstallManager.removeFromWorkspace(workspace, body, token, deviceIdentified);
+            }
         } else {
             throw new SystemException("暂不支持 [" + body.getScope() + "] 的工作空间范围卸载插件");
         }
@@ -141,118 +154,19 @@ public class AgentHubService {
 
     public List<UserPluginInstallResponseBody> findInstalls(
             AuditAuthenticationToken token,
-            String deviceIdentified,
-            PluginTypeEnum type
-    ) {
-        List<PluginResolver> search = pluginResolvers;
-        if (Objects.nonNull(type)) {
-            search = search.stream().filter(s -> s.getType().equals(type)).toList();
-        }
-
-        List<PluginInstallMetadata> pluginInstalls = new LinkedList<>();
-
-        BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
-        execution.setToken(token);
-        execution.setDeviceIdentified(deviceIdentified);
-        execution.setChannel(ExecutionChannelEnum.CLOUD);
-        search.stream()
-                .flatMap(s -> s.findByCloud(execution).stream())
-                .forEach(pluginInstalls::add);
-
-        search.stream()
-                .flatMap(s -> s.findByWorkspace(token, deviceIdentified).stream())
-                .forEach(pluginInstalls::add);
-
-        return toResults(pluginInstalls);
-    }
-
-    public List<UserPluginInstallResponseBody> findInstalls(
-            AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        return findInstalls(token, deviceIdentified, null);
-    }
+        List<PluginInstallMetadata> pluginInstalls = new LinkedList<>(userPluginInstallManager.readDataFromCloud(token, deviceIdentified, null));
 
-    /**
-     * 运行时安装：先按当前工作空间过滤，再按工作空间归属仲裁。
-     * 个人空间：工作空间 &gt; 个人云端；企业空间：工作空间 &gt; 企业云端 &gt; 个人云端。
-     */
-    public List<UserPluginInstallResponseBody> findRuntimeInstalls(
-            AuditAuthenticationToken token,
-            String deviceIdentified,
-            PluginTypeEnum type,
-            AgentConversationEntity workspace
-    ) {
-        List<UserPluginInstallResponseBody> installs = findInstalls(token, deviceIdentified, type);
-        if (CollectionUtils.isEmpty(installs) || Objects.isNull(workspace)) {
-            return List.of();
+        List<WorkspacePluginInstallMetadata> workspacePluginInstalls = new LinkedList<>();
+        List<AgentConversationEntity> workspaces = agentManager.findWorkspaces(token, deviceIdentified);
+        for (AgentConversationEntity workspace : workspaces) {
+            workspacePluginInstalls.addAll(userPluginInstallManager.readDataFromWorkspaces(workspace, token, deviceIdentified, null));
         }
-        Map<String, UserPluginInstallResponseBody> winners = new LinkedHashMap<>();
-        installs.stream()
-                .filter(body -> appliesToWorkspace(body, workspace))
-                .sorted(Comparator.comparingInt(UserPluginInstallResponseBody::getOrder).reversed())
-                .forEach(body -> winners.putIfAbsent(body.getInstall().toPluginKey(), body));
-        return new LinkedList<>(winners.values());
+
+        pluginInstalls.addAll(userPluginInstallManager.convertWorkspacePluginInstallResponseBody(workspacePluginInstalls));
+
+        return userPluginInstallManager.toResults(pluginInstalls);
     }
 
-    private boolean appliesToWorkspace(
-            UserPluginInstallResponseBody body,
-            AgentConversationEntity workspace
-    ) {
-        PluginInstallMetadata install = body.getInstall();
-        if (install instanceof WorkspacePluginInstallResponseBody workspaceInstall) {
-            return workspaceInstall.getWorkspaces()
-                    .stream()
-                    .filter(s -> s.getEnabled().toBoolean())
-                    .filter(s -> PluginInstallStatusEnum.ACTIVATED.equals(s.getStatus()))
-                    .anyMatch(item -> workspace.getId().equals(item.getId()));
-        }
-        if (install instanceof UserPluginInstallMetadata userInstall) {
-            if (Objects.isNull(userInstall.getEnabled())
-                    || !userInstall.getEnabled().toBoolean()
-                    || !PluginInstallStatusEnum.ACTIVATED.equals(userInstall.getStatus())) {
-                return false;
-            }
-            return !(OwnershipEnum.USER.equals(workspace.getOwnership()) && OwnershipEnum.ENTERPRISE.equals(install.getOwnership()));
-        }
-        return false;
-    }
-
-    public List<UserPluginInstallResponseBody> toResults(List<PluginInstallMetadata> pluginInstalls) {
-        Map<String, PluginPackageMetadata> cache = new LinkedHashMap<>();
-        List<UserPluginInstallResponseBody> result = new LinkedList<>();
-        for (PluginInstallMetadata metadata : pluginInstalls) {
-            int order = PluginOrderEnum.USER.getValue();
-            if (metadata instanceof WorkspacePluginInstallResponseBody) {
-                order = PluginOrderEnum.WORKSPACE.getValue();
-            } else if (OwnershipEnum.ENTERPRISE.equals(metadata.getOwnership())) {
-                order = PluginOrderEnum.ENTERPRISE.getValue();
-            }
-
-            PluginPackageMetadata packageMetadata = cache.get(metadata.getUniqueIdentification());
-            if (Objects.isNull(packageMetadata)) {
-                packageMetadata = getPluginResolver(metadata.getType()).getPluginPackage(metadata.getPackageId());
-                cache.put(metadata.getUniqueIdentification(), packageMetadata);
-            }
-
-            UserPluginInstallResponseBody responseBody = new UserPluginInstallResponseBody();
-            responseBody.setInstall(metadata);
-            responseBody.setOrder(order);
-            responseBody.setPluginPackage(packageMetadata);
-            result.add(responseBody);
-        }
-        return result;
-    }
-
-    public UserPluginInstallResponseBody toResult(
-            PluginInstallMetadata pluginInstallMetadata,
-            int order
-    ) {
-        UserPluginInstallResponseBody result = new UserPluginInstallResponseBody();
-        PluginPackageMetadata pluginPackage = getPluginResolver(pluginInstallMetadata.getType()).getPluginPackage(pluginInstallMetadata.getPackageId());
-        result.setPluginPackage(CastUtils.of(pluginPackage, PluginPackageMetadata.class));
-        result.setOrder(order);
-        result.setInstall(pluginInstallMetadata);
-        return result;
-    }
 }

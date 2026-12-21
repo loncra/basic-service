@@ -9,15 +9,13 @@ import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginPackageMe
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.UpdatePolicyUserPluginInstallSource;
 import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.UserPluginInstallMetadata;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
-import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
-import io.github.loncra.basic.service.ai.server.resolver.AbstractPluginResolver;
-import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
+import io.github.loncra.basic.service.ai.server.resolver.PluginInstallResolver;
 import io.github.loncra.basic.service.ai.server.service.hub.AiSkillPackageService;
 import io.github.loncra.basic.service.ai.server.service.hub.AiSkillReleaseService;
 import io.github.loncra.framework.commons.id.metadata.IdValueMetadata;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
-import org.springframework.util.AntPathMatcher;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,7 +23,7 @@ import java.util.Map;
 
 @Component
 @RequiredArgsConstructor
-public class SkillPluginResolver extends AbstractPluginResolver {
+public class SkillPluginInstallResolver implements PluginInstallResolver {
 
     private final AiSkillPackageService aiSkillPackageService;
 
@@ -37,38 +35,45 @@ public class SkillPluginResolver extends AbstractPluginResolver {
     }
 
     @Override
-    protected void doInstall(
-            AbstractFilesystem filesystem,
-            UserPluginInstallMetadata pluginInstall,
-            BasicAgentExecutionMetadata execution
+    public PluginPackageMetadata getPluginPackage(Long packageId) {
+        return aiSkillPackageService.get(packageId);
+    }
+
+    @Override
+    public void install(
+            UserPluginInstallMetadata userInstall,
+            AbstractFilesystem filesystem
     ) {
+        AgentSkill agentSkill = loadAgentSkill(userInstall);
+        saveAgentSkill(filesystem, agentSkill);
+    }
+
+    private AgentSkill loadAgentSkill(UserPluginInstallMetadata pluginInstall) {
         UpdatePolicyUserPluginInstallSource source = pluginInstall.obtainMetadata();
         IdValueMetadata<Long, String> loaded = aiSkillReleaseService.loadSkill(pluginInstall.getPackageId(), source.getReleaseVersion());
 
         Map<String, String> resources = new LinkedHashMap<>();
 
         loaded.getMetadata().forEach((key, value) -> resources.put(key, value.toString()));
-        AgentSkill agentSkill = SkillUtil.createFrom(loaded.getValue(), resources, SOURCE_KEY);
+        return SkillUtil.createFrom(loaded.getValue(), resources, SOURCE_KEY);
+    }
 
-        AgentChannelResolver channelResolver = agentManager.getChannelResolver(execution.getChannel());
-        RuntimeContext runtimeContext = execution.toRuntimeContext(channelResolver);
+    private void saveAgentSkill(
+            AbstractFilesystem filesystem,
+            AgentSkill agentSkill
+    ) {
 
-        String path = String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, getType().getValue(),agentSkill.getName());
-        filesystem.delete(runtimeContext, path);
+        filesystem.delete(RuntimeContext.empty(), agentSkill.getName());
 
         WorkspaceSkillRepository workspaceSkillRepository = new WorkspaceSkillRepository(
                 filesystem,
-                getType().getValue(),
-                aiSkillReleaseService.getStorePath(),
+                StringUtils.EMPTY,
+                SOURCE_KEY,
                 true
         );
         try (workspaceSkillRepository) {
-            workspaceSkillRepository.save(List.of(agentSkill), false, runtimeContext);
+            workspaceSkillRepository.save(List.of(agentSkill), false, RuntimeContext.empty());
         }
     }
 
-    @Override
-    protected PluginPackageMetadata doGetPluginPackage(Long packageId) {
-        return aiSkillPackageService.get(packageId);
-    }
 }

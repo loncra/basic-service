@@ -53,7 +53,9 @@ public class SourceOfTruthFileSystemFactory {
 
     public static final String JSONL_SUFFIX = ".jsonl";
 
-    /** 列表状态的哈希校验文件后缀，用于判断列表是纯追加还是被改写。 */
+    /**
+     * 列表状态的哈希校验文件后缀，用于判断列表是纯追加还是被改写。
+     */
     public static final String HASH_SUFFIX = ".hash";
 
     public static final String PRINCIPAL_UNSAFE_PATTERN = "[^a-zA-Z0-9_\\-.]";
@@ -83,12 +85,16 @@ public class SourceOfTruthFileSystemFactory {
         }
     }
 
-    public AbstractFilesystem getCloudFilesystem(OwnershipEnum ownership, BasicAgentExecutionMetadata execution){
+    public AbstractFilesystem getCloudFilesystem(
+            OwnershipEnum ownership,
+            BasicAgentExecutionMetadata execution,
+            String... relativeDir
+    ) {
         AbstractFilesystem filesystem;
         if (OwnershipEnum.ENTERPRISE.equals(ownership)) {
-            filesystem = getEnterpriseDataDriFilesystem(execution);
+            filesystem = getEnterpriseDataDriFilesystem(execution, relativeDir);
         } else if (OwnershipEnum.USER.equals(ownership)) {
-            filesystem = getUserDataDirFilesystem(execution);
+            filesystem = getUserDataDirFilesystem(execution, relativeDir);
         } else {
             throw new SystemException("不支持 [" + ownership + "] 的 skill 插件安装");
         }
@@ -129,7 +135,7 @@ public class SourceOfTruthFileSystemFactory {
         return getSourceOfTruthFileSystem(execution, String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, paths));
     }
 
-    public String getCloudWorkspaceDir(
+    public String getWorkspaceDir(
             AgentConversationEntity workspace
     ) {
         String baseStore;
@@ -149,7 +155,7 @@ public class SourceOfTruthFileSystemFactory {
             AgentConversationEntity workspace,
             String dir
     ) {
-        String defaultBackend = getCloudWorkspaceDir(workspace) + CastUtils.UNDERSCORE + RestResult.DEFAULT_DATA_NAME;
+        String defaultBackend = getWorkspaceDir(workspace) + CastUtils.UNDERSCORE + RestResult.DEFAULT_DATA_NAME;
 
         BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
         execution.setToken(token);
@@ -161,47 +167,14 @@ public class SourceOfTruthFileSystemFactory {
         return getSourceOfTruthFileSystem(execution, relativePath);
     }
 
-   /* @Deprecated
-    public AbstractFilesystem getWorkspaceFilesystem(
-            AuditAuthenticationToken token,
-            String deviceIdentified,
-            AgentConversationEntity workspace
+    public AbstractFilesystem getSourceOfTruthFileSystem(
+            BasicAgentExecutionMetadata execution,
+            String relativePath
     ) {
-        Object roots = workspace.getMetadata()
-                .get(AgentChannelResolver.WORKSPACE_ROOT_METADATA_KEY);
-        List<String> paths = CastUtils.convertValue(
-                roots,
-                new TypeReference<>() {
-                }
-        );
-
-        BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
-        execution.setToken(token);
-        execution.setDeviceIdentified(deviceIdentified);
-        execution.setChannel(workspace.toIdNameValueMetadata().getValue());
-
-        if (paths.size() == 1) {
-            return getSourceOfTruthFileSystem(execution, paths.getFirst());
-        } else {
-            String defaultBackend = getWorkspaceDir(execution, workspace);
-
-            Map<String, AbstractFilesystem> routes = new LinkedHashMap<>(paths.size());
-            paths.stream()
-                    .filter(s -> !Strings.CS.equals(s, defaultBackend))
-                    .forEach(s -> routes.put(s, getSourceOfTruthFileSystem(execution, s)));
-
-            return new CompositeFilesystem(
-                    getSourceOfTruthFileSystem(execution, defaultBackend),
-                    routes
-            );
-        }
-    }*/
-
-    public AbstractFilesystem getSourceOfTruthFileSystem(BasicAgentExecutionMetadata execution, String relativePath) {
         return resolvers.stream()
                 .filter(s -> s.getChannel().equals(execution.getChannel()))
                 .findFirst()
-                .orElseThrow(() -> new SystemException("找不到类型为 [" + execution.getChannel()+ "] 的文件系统解析器"))
+                .orElseThrow(() -> new SystemException("找不到类型为 [" + execution.getChannel() + "] 的文件系统解析器"))
                 .getSourceOfTruthFileSystem(execution, relativePath);
     }
 
@@ -232,11 +205,6 @@ public class SourceOfTruthFileSystemFactory {
         return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, getStateSession(sessionId), key + JSON_SUFFIX);
     }
 
-
-    public static String getDataFile(String dir) {
-        return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, dir, RestResult.DEFAULT_DATA_NAME + JSON_SUFFIX);
-    }
-
     public static String getStateListFile(
             String sessionId,
             String key
@@ -251,15 +219,23 @@ public class SourceOfTruthFileSystemFactory {
         return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, getStateSession(sessionId), key + HASH_SUFFIX);
     }
 
-    public static void writeObject(AbstractFilesystem filesystem, String path, Object object) {
+    public static WriteResult writeObject(
+            AbstractFilesystem filesystem,
+            String path,
+            Object object
+    ) {
         String content = SystemException.convertSupplier(() -> CastUtils.getObjectMapper().writeValueAsString(object));
         if (StringUtils.isBlank(content)) {
             log.warn("{} 转换为 JSON 字符串为空", object);
         }
-        writeText(filesystem, path, content);
+        return writeText(filesystem, path, content);
     }
 
-    public static void writeText(AbstractFilesystem filesystem, String path, String content) {
+    public static WriteResult writeText(
+            AbstractFilesystem filesystem,
+            String path,
+            String content
+    ) {
         RuntimeContext context = RuntimeContext.empty();
         if (filesystem.exists(context, path)) {
             deleteFile(filesystem, path);
@@ -268,16 +244,23 @@ public class SourceOfTruthFileSystemFactory {
         if (!written.isSuccess()) {
             throw new SystemException("写入沙箱文件 [" + path + "] 失败: " + written.error());
         }
+        return written;
     }
 
-    public static void deleteFile(AbstractFilesystem filesystem, String path) {
+    public static void deleteFile(
+            AbstractFilesystem filesystem,
+            String path
+    ) {
         WriteResult deleted = filesystem.delete(RuntimeContext.empty(), path);
         if (!deleted.isSuccess()) {
             throw new SystemException("删除沙箱文件 [" + path + "] 失败: " + deleted.error());
         }
     }
 
-    public static String readText(AbstractFilesystem filesystem, String path) {
+    public static String readText(
+            AbstractFilesystem filesystem,
+            String path
+    ) {
         ReadResult result = filesystem.read(RuntimeContext.empty(), path, 0, 0);
         if (!result.isSuccess() || result.fileData() == null || result.fileData().content() == null) {
             return null;
@@ -289,7 +272,11 @@ public class SourceOfTruthFileSystemFactory {
         return content;
     }
 
-    public static <T> T readObject(AbstractFilesystem filesystem, String path, Class<T> targetType) {
+    public static <T> T readObject(
+            AbstractFilesystem filesystem,
+            String path,
+            Class<T> targetType
+    ) {
         String content = readText(filesystem, path);
         if (Objects.isNull(content)) {
             return null;
@@ -297,7 +284,11 @@ public class SourceOfTruthFileSystemFactory {
         return SystemException.convertSupplier(() -> CastUtils.getObjectMapper().readValue(content, targetType));
     }
 
-    public static <T> T readObject(AbstractFilesystem filesystem, String path, TypeReference<T> targetType) {
+    public static <T> T readObject(
+            AbstractFilesystem filesystem,
+            String path,
+            TypeReference<T> targetType
+    ) {
         String content = readText(filesystem, path);
         if (Objects.isNull(content)) {
             return null;
@@ -305,7 +296,10 @@ public class SourceOfTruthFileSystemFactory {
         return SystemException.convertSupplier(() -> CastUtils.getObjectMapper().readValue(content, targetType));
     }
 
-    public static List<String> listNames(AbstractFilesystem filesystem, String directory) {
+    public static List<String> listNames(
+            AbstractFilesystem filesystem,
+            String directory
+    ) {
         LsResult result = filesystem.ls(RuntimeContext.empty(), directory);
         if (!result.isSuccess() || result.entries() == null) {
             return List.of();

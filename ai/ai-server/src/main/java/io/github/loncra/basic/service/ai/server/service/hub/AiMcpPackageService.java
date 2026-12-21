@@ -1,7 +1,6 @@
 package io.github.loncra.basic.service.ai.server.service.hub;
 
 import io.agentscope.core.tool.mcp.McpClientWrapper;
-import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginPackageMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.mcp.AbstractMcpClientTransportMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.mcp.type.McpClientSseTransportMetadata;
@@ -13,7 +12,6 @@ import io.github.loncra.basic.service.ai.server.domain.metadata.McpPackageMetada
 import io.github.loncra.basic.service.ai.server.domain.metadata.clarify.McpClarifyToolPolicyMetadata;
 import io.github.loncra.basic.service.ai.server.resolver.McpPackageResolver;
 import io.github.loncra.basic.service.commons.enumerate.DataStatusEnum;
-import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.TimeProperties;
 import io.github.loncra.framework.commons.exception.SystemException;
 import io.github.loncra.framework.mybatis.plus.service.BasicService;
@@ -103,12 +101,9 @@ public class AiMcpPackageService extends BasicService<AiMcpPackageDao, AiMcpPack
     private void syncMcpClientCache(AiMcpPackageEntity entity) {
         McpClientWrapper client = initializeThenGetMcpClient(entity);
         if (Objects.nonNull(client)) {
-            McpPackageMetadata mcpPackageMetadata = entity.obtainMetadata();
             NoCloseMcpClientWrapper noCloseMcpClientWrapper = new NoCloseMcpClientWrapper(
                     client,
-                    CastUtils.of(entity, PluginMetadata.class),
-                    mcpPackageMetadata.getClarifyPolicies(),
-                    entity.getDynamicActivation().toBoolean()
+                    entity
             );
             mcpClientCache.put(noCloseMcpClientWrapper.getName(), noCloseMcpClientWrapper);
         }
@@ -165,7 +160,7 @@ public class AiMcpPackageService extends BasicService<AiMcpPackageDao, AiMcpPack
         if (StringUtils.isNotEmpty(mcpName)) {
             stream = stream.filter(s -> s.getName().equals(mcpName));
         }
-        return stream.flatMap(s -> s.getToolClarifyPolicies().stream());
+        return stream.flatMap(s -> s.getMetadata().obtainMetadata().getClarifyPolicies().stream());
     }
 
     private void initializeClient(
