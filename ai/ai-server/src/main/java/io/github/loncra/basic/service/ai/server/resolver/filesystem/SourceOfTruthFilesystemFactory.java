@@ -10,14 +10,13 @@ import io.agentscope.harness.agent.filesystem.model.ReadResult;
 import io.agentscope.harness.agent.filesystem.model.WriteResult;
 import io.agentscope.harness.agent.workspace.WorkspaceConstants;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
-import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.RestResult;
 import io.github.loncra.framework.commons.exception.SystemException;
-import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.IOUtils;
@@ -33,7 +32,7 @@ import java.util.Objects;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class SourceOfTruthFileSystemFactory {
+public class SourceOfTruthFilesystemFactory {
 
     private static final String EMPTY_FILE = "System reminder: File exists but has empty contents";
 
@@ -70,7 +69,7 @@ public class SourceOfTruthFileSystemFactory {
             new UserLevelRoute(TRANSCRIPTS_DIR + AntPathMatcher.DEFAULT_PATH_SEPARATOR, TRANSCRIPTS_DIR)
     );
 
-    private final List<SourceOfTruthFileSystemResolver> resolvers;
+    private final List<SourceOfTruthFilesystemResolver> resolvers;
 
     public record UserLevelRoute(String prefix, String dir) {
     }
@@ -85,25 +84,25 @@ public class SourceOfTruthFileSystemFactory {
         }
     }
 
-    public AbstractFilesystem getCloudFilesystem(
-            OwnershipEnum ownership,
-            BasicAgentExecutionMetadata execution,
+    public AbstractFilesystem getPrincipalFilesystem(
+            SourceOfTruthMetadata execution,
             String... relativeDir
     ) {
+        SystemException.isTrue(Objects.nonNull(execution.getOwnership()), "ownership 不能为空");
         AbstractFilesystem filesystem;
-        if (OwnershipEnum.ENTERPRISE.equals(ownership)) {
+        if (OwnershipEnum.ENTERPRISE.equals(execution.getOwnership())) {
             filesystem = getEnterpriseDataDriFilesystem(execution, relativeDir);
-        } else if (OwnershipEnum.USER.equals(ownership)) {
+        } else if (OwnershipEnum.USER.equals(execution.getOwnership())) {
             filesystem = getUserDataDirFilesystem(execution, relativeDir);
         } else {
-            throw new SystemException("不支持 [" + ownership + "] 的 skill 插件安装");
+            throw new SystemException("不支持 [" + execution.getOwnership() + "] 的 AbstractFilesystem 获取操作");
         }
 
         return filesystem;
     }
 
-    public AbstractFilesystem getUserDataDirFilesystem(
-            BasicAgentExecutionMetadata execution,
+    private AbstractFilesystem getUserDataDirFilesystem(
+            SourceOfTruthMetadata execution,
             String... relativeDir
     ) {
         String baseStore = segment(execution.getToken().getName());
@@ -111,18 +110,18 @@ public class SourceOfTruthFileSystemFactory {
         return getAbstractFilesystem(execution, baseStore, relativeDir);
     }
 
-    public AbstractFilesystem getEnterpriseDataDriFilesystem(
-            BasicAgentExecutionMetadata execution,
+    private AbstractFilesystem getEnterpriseDataDriFilesystem(
+            SourceOfTruthMetadata execution,
             String... relativeDir
     ) {
         SystemException.isTrue(!ResourceSourceEnum.CONSOLE_SOURCE_VALUE.equals(execution.getToken().getType()), "当前用户类型为 [" + execution.getToken().getType() + "]，不支持获取租户数据");
         String baseStore = PrincipalDetailsConstants.getTenantId(execution.getToken());
 
-        return getAbstractFilesystem(execution, baseStore, relativeDir);
+        return getAbstractFilesystem(execution, segment(baseStore), relativeDir);
     }
 
     private AbstractFilesystem getAbstractFilesystem(
-            BasicAgentExecutionMetadata execution,
+            SourceOfTruthMetadata execution,
             String baseStore,
             String... relativeDir
     ) {
@@ -135,40 +134,18 @@ public class SourceOfTruthFileSystemFactory {
         return getSourceOfTruthFileSystem(execution, String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, paths));
     }
 
-    public String getWorkspaceDir(
-            AgentConversationEntity workspace
-    ) {
-        String baseStore;
-        if (OwnershipEnum.USER.equals(workspace.getOwnership())) {
-            baseStore = segment(workspace.getPrincipal());
-        } else if (OwnershipEnum.ENTERPRISE.equals(workspace.getOwnership())) {
-            baseStore = workspace.getTenantId();
-        } else {
-            throw new SystemException("不支持 [" + workspace.getOwnership() + "] 的获取工作空间目录操作");
-        }
-        return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, baseStore, WORKSPACE_DIR, workspace.getId());
-    }
-
     public AbstractFilesystem getWorkspaceDataFilesystem(
-            AuditAuthenticationToken token,
-            String deviceIdentified,
-            AgentConversationEntity workspace,
+            SourceOfTruthMetadata execution,
+            String workspaceId,
             String dir
     ) {
-        String defaultBackend = getWorkspaceDir(workspace) + CastUtils.UNDERSCORE + RestResult.DEFAULT_DATA_NAME;
-
-        BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
-        execution.setToken(token);
-        execution.setDeviceIdentified(deviceIdentified);
-        execution.setChannel(workspace.toIdNameValueMetadata().getValue());
-
-        String relativePath = String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, defaultBackend, Strings.CS.removeStart(dir, AntPathMatcher.DEFAULT_PATH_SEPARATOR));
-
-        return getSourceOfTruthFileSystem(execution, relativePath);
+        String relativePath = getWorkspaceDataDir(workspaceId);
+        String append = Strings.CS.appendIfMissing(dir, AntPathMatcher.DEFAULT_PATH_SEPARATOR);
+        return getPrincipalFilesystem(execution, String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, relativePath, append));
     }
 
     public AbstractFilesystem getSourceOfTruthFileSystem(
-            BasicAgentExecutionMetadata execution,
+            SourceOfTruthMetadata execution,
             String relativePath
     ) {
         return resolvers.stream()
@@ -176,6 +153,28 @@ public class SourceOfTruthFileSystemFactory {
                 .findFirst()
                 .orElseThrow(() -> new SystemException("找不到类型为 [" + execution.getChannel() + "] 的文件系统解析器"))
                 .getSourceOfTruthFileSystem(execution, relativePath);
+    }
+
+    public String getWorkspaceDir(
+            AgentConversationEntity workspace
+    ) {
+        String baseStore;
+        if (OwnershipEnum.USER.equals(workspace.getOwnership())) {
+            baseStore = segment(workspace.getPrincipal());
+        } else if (OwnershipEnum.ENTERPRISE.equals(workspace.getOwnership())) {
+            baseStore = segment(workspace.getTenantId());
+        } else {
+            throw new SystemException("不支持 [" + workspace.getOwnership() + "] 的获取工作空间目录操作");
+        }
+        return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, baseStore, getWorkspaceDir(workspace.getId()));
+    }
+
+    public static String getWorkspaceDir(String workspaceId) {
+        return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, WORKSPACE_DIR, workspaceId);
+    }
+
+    public static String getWorkspaceDataDir(String workspaceId){
+        return getWorkspaceDir(workspaceId) + CastUtils.UNDERSCORE + RestResult.DEFAULT_DATA_NAME;
     }
 
     public static String segment(String value) {

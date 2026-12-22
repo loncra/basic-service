@@ -52,7 +52,7 @@ public abstract class AbstractAgentEventResolver<T extends AbstractAssistantMess
                 "找不到执行元数据，无法持久化助手消息"
         );
         AgentChannelResolver agentChannelResolver = context.get(AgentChannelResolver.class);
-        agentChannelResolver.getAgentRecordStore().saveAssistant(execution, assistant);
+        agentChannelResolver.getAgentRecordStore(execution).saveAssistant(assistant);
     }
 
 }

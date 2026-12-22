@@ -12,7 +12,7 @@ import io.github.loncra.basic.service.ai.server.config.SkillConfig;
 import io.github.loncra.basic.service.ai.server.dao.hub.AiSkillPackageDao;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiSkillPackageEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiSkillReleaseEntity;
-import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFileSystemFactory;
+import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.cloud.CloudFilesystemSourceOfTruthResolver;
 import io.github.loncra.basic.service.commons.constants.SystemConstants;
 import io.github.loncra.basic.service.commons.enumerate.DataStatusEnum;
@@ -119,13 +119,13 @@ public class AiSkillPackageService extends BasicService<AiSkillPackageDao, AiSki
                 DesensitizeSerializer.DEFAULT_DESENSITIZE_SYMBOL,
                 packageId + AntPathMatcher.DEFAULT_PATH_SEPARATOR
         );
-        List<SourceOfTruthFileSystemFactory.PathFileData> fileData = new LinkedList<>();
+        List<SourceOfTruthFilesystemFactory.PathFileData> fileData = new LinkedList<>();
         for (FileInfo fileInfo : globResult.matches()) {
             ReadResult read = filesystem.read(RuntimeContext.empty(), fileInfo.path(), 0,0);
             if (!read.isSuccess()) {
                 continue;
             }
-            fileData.add(new SourceOfTruthFileSystemFactory.PathFileData(fileInfo.path(), read.fileData()));
+            fileData.add(new SourceOfTruthFilesystemFactory.PathFileData(fileInfo.path(), read.fileData()));
         }
 
         Long releaseId = aiSkillReleaseService.snapshot(entity.getId(), version, fileData, changelog);

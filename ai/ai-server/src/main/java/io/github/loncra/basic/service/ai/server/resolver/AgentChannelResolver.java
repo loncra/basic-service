@@ -9,7 +9,7 @@ import io.github.loncra.basic.service.ai.server.domain.body.AgentChatResponseBod
 import io.github.loncra.basic.service.ai.server.domain.body.AgentResumeRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
-import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
 import io.github.loncra.basic.service.auth.api.enumerate.TerminalTypeEnum;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
@@ -36,8 +36,7 @@ public interface AgentChannelResolver {
 
     AgentChatBasicResponseBody resume(
             AgentResumeRequestBody body,
-            AuditAuthenticationToken token,
-            String deviceIdentified
+            AgentExecutionMetadata execution
     );
 
     AgentConversationEntity saveConversation(
@@ -58,11 +57,12 @@ public interface AgentChannelResolver {
             String deviceIdentified
     ) {
 
-        BasicAgentExecutionMetadata executionMetadata = new BasicAgentExecutionMetadata();
+        SourceOfTruthMetadata executionMetadata = new SourceOfTruthMetadata();
         executionMetadata.setDeviceIdentified(deviceIdentified);
         executionMetadata.setChannel(getChannel());
         executionMetadata.setToken(token);
-        List<AgentConversationEntity> list = getAgentRecordStore().listConversations(executionMetadata);
+
+        List<AgentConversationEntity> list = findConversations(token, deviceIdentified);
 
         return list.stream()
                 .filter(s -> !AgentConversationTypeEnum.WORKSPACE_CONVERSATION.equals(s.getType()))
@@ -71,7 +71,7 @@ public interface AgentChannelResolver {
 
     HarnessAgent createHarnessAgent(AgentExecutionMetadata execution);
 
-    AgentStateStore getAgentStateStore(BasicAgentExecutionMetadata execution);
+    AgentStateStore getAgentStateStore(SourceOfTruthMetadata execution);
 
-    AgentRecordStore getAgentRecordStore();
+    AgentRecordStore getAgentRecordStore(SourceOfTruthMetadata execution);
 }

@@ -1,7 +1,7 @@
 package io.github.loncra.basic.service.ai.server.controller.agent;
 
 
-import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
+import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatResponseBody;
@@ -88,8 +88,8 @@ public class AgentController {
     public RestResult<String> interrupt(
             @PathVariable
             String assistantMessageId,
-            @RequestParam
-            ExecutionChannelEnum channel,
+            @RequestBody
+            BasicSourceOfTruthMetadata sourceOfTruthMetadata,
             @CurrentSecurityContext
             SecurityContext securityContext,
             @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
@@ -98,7 +98,7 @@ public class AgentController {
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
         String sessionId = agentManager.interrupt(
                 assistantMessageId,
-                channel,
+                sourceOfTruthMetadata,
                 token,
                 deviceIdentified
         );
@@ -109,8 +109,8 @@ public class AgentController {
     public Flux<ServerSentEvent<String>> stream(
             @PathVariable
             String assistantMessageId,
-            @RequestParam
-            ExecutionChannelEnum channel,
+            @RequestBody
+            BasicSourceOfTruthMetadata sourceOfTruthMetadata,
             @RequestParam(required = false, defaultValue = "true")
             boolean loadHistory,
             @CurrentSecurityContext
@@ -121,7 +121,7 @@ public class AgentController {
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
         return agentManager.stream(
                 assistantMessageId,
-                channel,
+                sourceOfTruthMetadata,
                 loadHistory,
                 token,
                 deviceIdentified
@@ -132,8 +132,8 @@ public class AgentController {
     public Page<AgentMessageEntity> history(
             PageRequest pageRequest,
             HttpServletRequest request,
-            @RequestParam
-            ExecutionChannelEnum channel,
+            @RequestBody
+            BasicSourceOfTruthMetadata sourceOfTruthMetadata,
             @RequestParam(required = false, defaultValue = "false")
             boolean totalPage,
             @PathVariable
@@ -148,7 +148,7 @@ public class AgentController {
         return agentManager.histories(
                 pageRequest,
                 filter,
-                channel,
+                sourceOfTruthMetadata,
                 conversationId,
                 totalPage,
                 token,
@@ -165,7 +165,7 @@ public class AgentController {
             @PathVariable
             int pageSize,
             @RequestParam
-            ExecutionChannelEnum channel,
+            BasicSourceOfTruthMetadata sourceOfTruthMetadata,
             @CurrentSecurityContext
             SecurityContext securityContext,
             @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
@@ -174,7 +174,7 @@ public class AgentController {
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
         return RestResult.ofSuccess(
                 agentManager.positioningMessagePageNumber(
-                        channel,
+                        sourceOfTruthMetadata,
                         conversationId,
                         messageId,
                         pageSize,
@@ -220,7 +220,7 @@ public class AgentController {
     @DeleteMapping("conversation")
     public RestResult<Void> deleteConversation(
             @RequestBody
-            List<IdValueMetadata<String, ExecutionChannelEnum>> conversations,
+            List<IdValueMetadata<String, BasicSourceOfTruthMetadata>> conversations,
             @CurrentSecurityContext
             SecurityContext securityContext,
             @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)

@@ -49,10 +49,9 @@ public class GenerateConversationNameInterceptor implements AgentStreamEventInte
         }
         AgentExecutionMetadata executionMetadata = context.get(AgentExecutionMetadata.class);
         AgentChannelResolver agentChannelResolver = context.get(AgentChannelResolver.class);
-        AgentRecordStore records = agentChannelResolver.getAgentRecordStore();
+        AgentRecordStore records = agentChannelResolver.getAgentRecordStore(executionMetadata);
 
         AgentConversationEntity conversation = records.getConversation(
-                executionMetadata,
                 assistant.getAgentConversationId()
         );
         if (Objects.isNull(conversation) || !ExecuteStatus.PENDING_STATUS.contains(conversation.getGenerateNameStatus())) {
@@ -62,12 +61,10 @@ public class GenerateConversationNameInterceptor implements AgentStreamEventInte
 
         records.updateConversationGenerateNameStatus(
                 conversation.getId(),
-                ExecuteStatus.Processing,
-                executionMetadata
+                ExecuteStatus.Processing
         );
 
         AgentMessageEntity userMessage = records.getMessage(
-                executionMetadata,
                 assistant.getParentId()
         );
         Model model = modelSettingService.getModel(assistant.getModel(), null);
@@ -91,8 +88,7 @@ public class GenerateConversationNameInterceptor implements AgentStreamEventInte
             assistant.saveAgentTokenUsageMetadata(usage);
 
             records.updateAssistantMetadata(
-                    assistant,
-                    executionMetadata
+                    assistant
             );
 
             conversation.setName(StringUtils.defaultIfEmpty(msg.getTextContent(), conversation.getName()));
@@ -110,7 +106,7 @@ public class GenerateConversationNameInterceptor implements AgentStreamEventInte
             conversation.setGenerateNameStatus(ExecuteStatus.Failure);
             return List.of();
         } finally {
-            records.updateGenerateName(conversation, executionMetadata);
+            records.updateGenerateName(conversation);
         }
     }
 }

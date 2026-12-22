@@ -13,9 +13,10 @@ import io.github.loncra.basic.service.ai.api.domain.metadata.plugin.WorkspacePlu
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.*;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
-import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.server.resolver.PluginInstallResolver;
-import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFileSystemFactory;
+import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
 import io.github.loncra.basic.service.commons.enumerate.DataStatusEnum;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
@@ -29,13 +30,15 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Component
 @RequiredArgsConstructor
 public class UserPluginInstallManager {
 
-    private final SourceOfTruthFileSystemFactory sourceOfTruthFileSystemFactory;
+    private final SourceOfTruthFilesystemFactory sourceOfTruthFileSystemFactory;
 
     private final List<PluginInstallResolver> pluginInstallResolvers;
 
@@ -65,19 +68,21 @@ public class UserPluginInstallManager {
         if (Objects.nonNull(type)) {
             searchPlugin = searchPlugin.stream().filter(s -> s.equals(type)).toList();
         }
-        BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
+        SourceOfTruthMetadata execution = new SourceOfTruthMetadata();
         execution.setToken(token);
         execution.setDeviceIdentified(deviceIdentified);
         execution.setChannel(ExecutionChannelEnum.CLOUD);
 
         List<PluginInstallMetadata> pluginInstalls = new LinkedList<>();
 
+        execution.setOwnership(OwnershipEnum.USER);
         searchPlugin.stream()
-                .flatMap(s -> readData(OwnershipEnum.USER, execution, s, runtime).stream())
+                .flatMap(s -> readData(execution, s, runtime).stream())
                 .forEach(pluginInstalls::add);
         if (ResourceSourceEnum.ENTERPRISE_SOURCE_VALUE.equals(execution.getToken().getType())){
+            execution.setOwnership(OwnershipEnum.ENTERPRISE);
             searchPlugin.stream()
-                    .flatMap(s -> readData(OwnershipEnum.ENTERPRISE, execution, s, runtime).stream())
+                    .flatMap(s -> readData(execution, s, runtime).stream())
                     .forEach(pluginInstalls::add);
         }
 
@@ -100,14 +105,28 @@ public class UserPluginInstallManager {
             PluginTypeEnum type,
             YesOrNo runtime
     ) {
-        AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(
-                token,
-                deviceIdentified,
-                workspace,
-                type.getValue()
-        );
+
+        List<PluginTypeEnum> searchPlugin = List.of(PluginTypeEnum.values());
+        if (Objects.nonNull(type)) {
+            searchPlugin = searchPlugin.stream().filter(s -> s.equals(type)).toList();
+        }
+
         IdValueMetadata<String, ExecutionChannelEnum> idValueMetadata = workspace.toIdNameValueMetadata();
-        Stream<WorkspacePluginInstallMetadata> stream = readData(filesystem).stream()
+
+        SourceOfTruthMetadata sourceOfTruthMetadata = new SourceOfTruthMetadata();
+        sourceOfTruthMetadata.setOwnership(workspace.getOwnership());
+        sourceOfTruthMetadata.setChannel(idValueMetadata.getValue());
+        sourceOfTruthMetadata.setDeviceIdentified(deviceIdentified);
+        sourceOfTruthMetadata.setToken(token);
+
+        Function<PluginTypeEnum, AbstractFilesystem> map = s -> sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(
+                sourceOfTruthMetadata,
+                workspace.getId(),
+                s.getValue()
+        );
+
+        Stream<WorkspacePluginInstallMetadata> stream = searchPlugin.stream()
+                .map(map).flatMap(filesystem -> readData(filesystem).stream())
                 .map(s -> CastUtils.of(s, WorkspacePluginInstallMetadata.class))
                 .peek(s -> s.setWorkspaceId(idValueMetadata.getId()))
                 .peek(s -> s.setExecuteChannel(idValueMetadata.getValue()));
@@ -115,39 +134,37 @@ public class UserPluginInstallManager {
             stream = stream.filter(s -> s.getEnabled().toBoolean())
                     .filter(s -> PluginInstallStatusEnum.ACTIVATED.equals(s.getStatus()));
         }
-        return stream.toList();
+        return stream.collect(Collectors.toCollection(LinkedList::new));
     }
 
     public List<UserPluginInstallMetadata> readData(
-            OwnershipEnum ownership,
-            BasicAgentExecutionMetadata execution,
+            SourceOfTruthMetadata execution,
             PluginTypeEnum type
     ) {
-        return readData(ownership, execution, type, YesOrNo.No);
+        return readData(execution, type, YesOrNo.No);
     }
 
     public List<UserPluginInstallMetadata> readData(
-            OwnershipEnum ownership,
-            BasicAgentExecutionMetadata execution,
+            SourceOfTruthMetadata execution,
             PluginTypeEnum type,
             YesOrNo runtime
     ) {
-        AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getCloudFilesystem(ownership, execution, type.getValue());
+        AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getPrincipalFilesystem(execution, type.getValue());
         Stream<UserPluginInstallMetadata> stream = readData(filesystem).stream();
 
         if (runtime.toBoolean()) {
             stream = stream.filter(s -> s.getEnabled().toBoolean())
                     .filter(s -> PluginInstallStatusEnum.ACTIVATED.equals(s.getStatus()));
         }
-        return stream.toList();
+        return stream.collect(Collectors.toCollection(LinkedList::new));
     }
 
     private List<UserPluginInstallMetadata> readData(
             AbstractFilesystem filesystem
     ) {
-        List<UserPluginInstallMetadata> current = SourceOfTruthFileSystemFactory.readObject(
+        List<UserPluginInstallMetadata> current = SourceOfTruthFilesystemFactory.readObject(
                 filesystem,
-                RestResult.DEFAULT_DATA_NAME + SourceOfTruthFileSystemFactory.JSON_SUFFIX,
+                RestResult.DEFAULT_DATA_NAME + SourceOfTruthFilesystemFactory.JSON_SUFFIX,
                 new TypeReference<>() {
                 }
         );
@@ -159,15 +176,14 @@ public class UserPluginInstallManager {
     }
 
     public void writeData(
-            OwnershipEnum ownership,
-            BasicAgentExecutionMetadata execution,
+            SourceOfTruthMetadata execution,
             PluginTypeEnum type,
             List<UserPluginInstallMetadata> current
     ) {
-        AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getCloudFilesystem(ownership, execution, type.getValue());
-        SourceOfTruthFileSystemFactory.writeObject(
+        AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getPrincipalFilesystem(execution, type.getValue());
+        SourceOfTruthFilesystemFactory.writeObject(
                 filesystem,
-                RestResult.DEFAULT_DATA_NAME + SourceOfTruthFileSystemFactory.JSON_SUFFIX,
+                RestResult.DEFAULT_DATA_NAME + SourceOfTruthFilesystemFactory.JSON_SUFFIX,
                 current
         );
     }
@@ -179,15 +195,23 @@ public class UserPluginInstallManager {
             String deviceIdentified,
             List<UserPluginInstallMetadata> current
     ) {
+
+        IdValueMetadata<String, ExecutionChannelEnum> idValueMetadata = workspace.toIdNameValueMetadata();
+
+        SourceOfTruthMetadata execution = new SourceOfTruthMetadata();
+        execution.setToken(token);
+        execution.setDeviceIdentified(deviceIdentified);
+        execution.setChannel(idValueMetadata.getValue());
+        execution.setOwnership(workspace.getOwnership());
+
         AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(
-                token,
-                deviceIdentified,
-                workspace,
+                execution,
+                workspace.getId(),
                 type.getValue()
         );
-        SourceOfTruthFileSystemFactory.writeObject(
+        SourceOfTruthFilesystemFactory.writeObject(
                 filesystem,
-                RestResult.DEFAULT_DATA_NAME + SourceOfTruthFileSystemFactory.JSON_SUFFIX,
+                RestResult.DEFAULT_DATA_NAME + SourceOfTruthFilesystemFactory.JSON_SUFFIX,
                 current
         );
     }
@@ -198,6 +222,7 @@ public class UserPluginInstallManager {
             AgentConversationEntity workspace,
             UserPluginInstallMetadata data
     ) {
+
         List<UserPluginInstallMetadata> current = new LinkedList<>(readDataFromWorkspaces(workspace, token, deviceIdentified, data.getType()));
         current.removeIf(s -> s.toPluginKey().equals(data.toPluginKey()) && s.getOwnership().equals(data.getOwnership()));
         current.add(data);
@@ -205,24 +230,24 @@ public class UserPluginInstallManager {
     }
 
     public void rewriteData(
-            BasicAgentExecutionMetadata execution,
+            SourceOfTruthMetadata execution,
             UserPluginInstallMetadata data
     ) {
-        List<UserPluginInstallMetadata> current = readData(data.getOwnership(), execution, data.getType());
+        List<UserPluginInstallMetadata> current = readData(execution, data.getType());
         current.removeIf(s -> s.toPluginKey().equals(data.toPluginKey()) && s.getOwnership().equals(data.getOwnership()));
         current.add(data);
-        writeData(data.getOwnership(), execution, data.getType(), current);
+        writeData(execution, data.getType(), current);
     }
 
     public List<UserPluginInstallResponseBody> findRuntimeInstalls(
-            AuditAuthenticationToken token,
-            String deviceIdentified,
-            PluginTypeEnum type,
-            AgentConversationEntity workspace
+            AgentExecutionMetadata execution,
+            PluginTypeEnum type
     ) {
-        List<PluginInstallMetadata> pluginInstalls = new LinkedList<>(readDataFromCloud(token, deviceIdentified, type, YesOrNo.Yes));
-        pluginInstalls.addAll(readDataFromWorkspaces(workspace, token, deviceIdentified, type, YesOrNo.Yes));
-
+        List<PluginInstallMetadata> pluginInstalls = new LinkedList<>(readDataFromCloud(execution.getToken(), execution.getDeviceIdentified(), type, YesOrNo.Yes));
+        pluginInstalls.addAll(readDataFromWorkspaces(execution.getWorkspace(), execution.getToken(), execution.getDeviceIdentified(), type, YesOrNo.Yes));
+        if (OwnershipEnum.USER.equals(execution.getOwnership())) {
+            pluginInstalls = pluginInstalls.stream().filter(s -> OwnershipEnum.USER.equals(s.getOwnership())).toList();
+        }
         List<UserPluginInstallResponseBody> installs = toResults(pluginInstalls);
 
         Map<String, UserPluginInstallResponseBody> winners = new LinkedHashMap<>();
@@ -274,7 +299,7 @@ public class UserPluginInstallManager {
                 cache.put(metadata.getUniqueIdentification(), packageMetadata);
             }
 
-            if (PackageTypeEnum.HUB.equals(packageMetadata.getType()) && DataStatusEnum.RELEASE.equals(packageMetadata.getStatus())) {
+            if (!PackageTypeEnum.HUB.equals(packageMetadata.getType()) || !DataStatusEnum.RELEASE.equals(packageMetadata.getStatus())) {
                 continue;
             }
 
@@ -296,7 +321,7 @@ public class UserPluginInstallManager {
     ) {
         UserPluginInstallResponseBody result = new UserPluginInstallResponseBody();
         PluginPackageMetadata pluginPackage = getPluginResolver(pluginInstallMetadata.getType()).getPluginPackage(pluginInstallMetadata.getPackageId());
-        if (PackageTypeEnum.HUB.equals(pluginPackage.getType()) && DataStatusEnum.RELEASE.equals(pluginPackage.getStatus())) {
+        if (!PackageTypeEnum.HUB.equals(pluginPackage.getType()) || !DataStatusEnum.RELEASE.equals(pluginPackage.getStatus())) {
             return null;
         }
         result.setPluginPackage(CastUtils.of(pluginPackage, PluginPackageMetadata.class));
@@ -310,11 +335,12 @@ public class UserPluginInstallManager {
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
+        SourceOfTruthMetadata execution = new SourceOfTruthMetadata();
         execution.setDeviceIdentified(deviceIdentified);
         execution.setToken(token);
         execution.setChannel(ExecutionChannelEnum.CLOUD);
-        AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getCloudFilesystem(entity.getOwnership(), execution, entity.getType().getValue());
+        execution.setOwnership(entity.getOwnership());
+        AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getPrincipalFilesystem(execution, entity.getType().getValue());
 
         getPluginResolver(entity.getType()).install(entity, filesystem);
 
@@ -327,10 +353,18 @@ public class UserPluginInstallManager {
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
+
+        IdValueMetadata<String, ExecutionChannelEnum> idValueMetadata = workspace.toIdNameValueMetadata();
+
+        SourceOfTruthMetadata execution = new SourceOfTruthMetadata();
+        execution.setToken(token);
+        execution.setDeviceIdentified(deviceIdentified);
+        execution.setChannel(idValueMetadata.getValue());
+        execution.setOwnership(workspace.getOwnership());
+
         AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(
-                token,
-                deviceIdentified,
-                workspace,
+                execution,
+                workspace.getId(),
                 entity.getType().getValue()
         );
 
@@ -344,15 +378,16 @@ public class UserPluginInstallManager {
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
+        SourceOfTruthMetadata execution = new SourceOfTruthMetadata();
         execution.setDeviceIdentified(deviceIdentified);
         execution.setToken(token);
         execution.setChannel(ExecutionChannelEnum.CLOUD);
+        execution.setOwnership(metadata.getOwnership());
 
-        List<UserPluginInstallMetadata> current = readData(metadata.getOwnership(), execution, metadata.getType());
+        List<UserPluginInstallMetadata> current = readData(execution, metadata.getType());
         boolean write = current.removeIf(s -> s.getPackageId().equals(metadata.getPackageId()) && s.getOwnership().equals(metadata.getOwnership()));
         if (write) {
-            writeData(metadata.getOwnership(), execution, metadata.getType(), current);
+            writeData(execution, metadata.getType(), current);
         }
     }
 

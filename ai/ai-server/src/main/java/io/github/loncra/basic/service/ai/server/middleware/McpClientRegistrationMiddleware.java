@@ -72,10 +72,8 @@ public class McpClientRegistrationMiddleware implements MiddlewareBase {
         AgentExecutionMetadata agentExecutionMetadata = ctx.get(AgentExecutionMetadata.class);
         AgentConversationEntity workspace = agentExecutionMetadata.getWorkspace();
         List<UserPluginInstallResponseBody> bodies = userPluginInstallManager.findRuntimeInstalls(
-                agentExecutionMetadata.getToken(),
-                agentExecutionMetadata.getDeviceIdentified(),
-                PluginTypeEnum.MCP,
-                workspace
+                agentExecutionMetadata,
+                PluginTypeEnum.MCP
         );
         for (UserPluginInstallResponseBody body : bodies) {
             AiMcpPackageEntity mcpPackage = CastUtils.cast(body.getPluginPackage());

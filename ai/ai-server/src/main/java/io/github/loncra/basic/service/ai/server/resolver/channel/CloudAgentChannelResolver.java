@@ -12,17 +12,16 @@ import io.agentscope.harness.agent.skill.WorkspaceSkillRepository;
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.config.DockerSandboxConfig;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentResumeRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
-import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecuteMessageMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
-import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.SandboxTypeEnum;
-import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFileSystemFactory;
+import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
 import io.github.loncra.basic.service.auth.api.enumerate.TerminalTypeEnum;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
+import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
+import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -55,45 +54,32 @@ public class CloudAgentChannelResolver extends AbstractAgentChannelResolver {
     }
 
     @Override
-    public AgentChatBasicResponseBody resume(
-            AgentResumeRequestBody body,
-            AuditAuthenticationToken token,
-            String deviceIdentified
-    ) {
-        AgentChatBasicResponseBody responseBody = super.resume(body, token, deviceIdentified);
-        agentSseStreamPublishResolver.sendExecuteMessage(
-                AgentExecuteMessageMetadata.of(getChannel(), responseBody.getAssistantMessageId(), deviceIdentified),
-                false
-        );
-        return responseBody;
-    }
-
-    @Override
     protected HarnessAgent definitionHarnessAgent(
             HarnessAgent.Builder builder,
             AgentExecutionMetadata execution
     ) {
         Map<String, Object> variables = new LinkedHashMap<>();
-        variables.put(SourceOfTruthFileSystemFactory.WORKSPACE_DIR, execution.getWorkspace());
+        variables.put(SourceOfTruthFilesystemFactory.WORKSPACE_DIR, execution.getWorkspace());
         variables.put(SandboxTypeEnum.class.getSimpleName(), aiAppConfig.getSandboxType());
         variables.put(Environment.class.getSimpleName(), environment);
 
         String workspacePath = execution.getWorkspace().getMetadata().get(WORKSPACE_ROOT_METADATA_KEY).toString();
 
         Function<String, AbstractFilesystem> storeBackend = dir -> sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(
-                execution.getToken(),
-                execution.getDeviceIdentified(),
-                execution.getWorkspace(),
+                execution,
+                execution.getWorkspace().getId(),
                 dir
         );
         Map<String, AbstractFilesystem> routeMap = userLevelRouteMap(storeBackend);
 
         if (SandboxTypeEnum.DOCKER.equals(aiAppConfig.getSandboxType())) {
             //FIXME 以下流程有问题
-            userLevelRouteMap(dir -> sourceOfTruthFileSystemFactory.getUserDataDirFilesystem(execution, dir))
-                    .forEach(builder::filesystemRoute);
+            /*userLevelRouteMap(dir -> sourceOfTruthFileSystemFactory.getPrincipalFilesystem(execution, dir))
+                    .forEach(builder::filesystemRoute);*/
 
             variables.put(DockerSandboxConfig.class.getSimpleName(), aiAppConfig.getDocker().getImage());
+
+            throw new UnsupportedOperationException("不支持 [" + aiAppConfig.getSandboxType() + "] 沙箱环境");
 
         } else {
             AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getSourceOfTruthFileSystem(execution, workspacePath);
@@ -122,9 +108,32 @@ public class CloudAgentChannelResolver extends AbstractAgentChannelResolver {
     }
 
     @Override
+    protected List<AgentConversationEntity> doFindConversations(
+            AuditAuthenticationToken token,
+            String deviceIdentified
+    ) {
+
+
+        SourceOfTruthMetadata execution = new SourceOfTruthMetadata();
+        execution.setChannel(getChannel());
+        execution.setToken(token);
+        execution.setDeviceIdentified(deviceIdentified);
+        execution.setOwnership(OwnershipEnum.USER);
+
+        List<AgentConversationEntity> result = new LinkedList<>(getAgentRecordStore(execution).listConversations());
+
+        if (ResourceSourceEnum.ENTERPRISE_SOURCE_VALUE.equals(token.getType())) {
+            execution.setOwnership(OwnershipEnum.ENTERPRISE);
+            result.addAll(getAgentRecordStore(execution).listConversations());
+        }
+
+        return result;
+    }
+
+    @Override
     protected void preCreateConversation(
             AgentConversationEntity workspace,
-            BasicAgentExecutionMetadata execution
+            SourceOfTruthMetadata execution
     ) {
 
         if (AgentConversationTypeEnum.WORKSPACE_CONVERSATION.equals(workspace.getType())) {
@@ -138,20 +147,17 @@ public class CloudAgentChannelResolver extends AbstractAgentChannelResolver {
     protected List<AgentSkillRepository> getAgentSkillRepositories(AgentExecutionMetadata execution) {
         List<AgentSkillRepository> result = new LinkedList<>();
 
-        if (OwnershipEnum.ENTERPRISE.equals(execution.getWorkspace().getOwnership())) {
-            AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getEnterpriseDataDriFilesystem(execution);
-            result.add(new WorkspaceSkillRepository(filesystem, PluginTypeEnum.SKILL.getValue()));
-        }
-
-        AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getUserDataDirFilesystem(execution);
+        AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getPrincipalFilesystem(execution);
         result.add(new WorkspaceSkillRepository(filesystem, PluginTypeEnum.SKILL.getValue()));
 
-        return result;
-    }
+        if (OwnershipEnum.ENTERPRISE.equals(execution.getWorkspace().getOwnership())) {
+            SourceOfTruthMetadata userSourceOfTruth = CastUtils.of(execution, SourceOfTruthMetadata.class);
+            userSourceOfTruth.setOwnership(OwnershipEnum.USER);
+            AbstractFilesystem userDataDirFilesystem = sourceOfTruthFileSystemFactory.getPrincipalFilesystem(userSourceOfTruth);
+            result.add(new WorkspaceSkillRepository(userDataDirFilesystem, PluginTypeEnum.SKILL.getValue()));
+        }
 
-    @Override
-    protected AbstractFilesystem openRecords(BasicAgentExecutionMetadata executionMetadata) {
-        return sourceOfTruthFileSystemFactory.getUserDataDirFilesystem(executionMetadata);
+        return result;
     }
 
 }

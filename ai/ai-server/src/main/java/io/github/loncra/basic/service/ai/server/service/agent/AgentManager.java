@@ -9,6 +9,7 @@ import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.ToolCallState;
 import io.agentscope.harness.agent.HarnessAgent;
+import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.server.config.StreamConfig;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
@@ -21,7 +22,7 @@ import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractAssistan
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecuteMessageMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentPluginInstructionContext;
-import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.AgentStatusContentMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.CustomizeMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.ToolCallBlockContentMetadata;
@@ -35,7 +36,7 @@ import io.github.loncra.basic.service.ai.server.resolver.AgentEventResolver;
 import io.github.loncra.basic.service.ai.server.resolver.AgentRecordStore;
 import io.github.loncra.basic.service.ai.server.resolver.AgentSseStreamPublishResolver;
 import io.github.loncra.basic.service.ai.server.resolver.event.AbstractAgentEventResolver;
-import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFileSystemFactory;
+import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
 import io.github.loncra.basic.service.ai.server.utils.ReactorContextUtils;
 import io.github.loncra.basic.service.auth.api.enumerate.TerminalTypeEnum;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
@@ -114,7 +115,7 @@ public class AgentManager {
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        return getChannelResolver(body.getChannel()).chat(
+        return getChannelResolver(body.getSourceOfTruth().getChannel()).chat(
                 body,
                 token,
                 deviceIdentified
@@ -123,21 +124,19 @@ public class AgentManager {
 
     public Flux<ServerSentEvent<String>> stream(
             String assistantMessageId,
-            ExecutionChannelEnum channel,
+            BasicSourceOfTruthMetadata sourceOfTruthMetadata,
             boolean loadHistory,
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
 
-        BasicAgentExecutionMetadata metadata = new BasicAgentExecutionMetadata();
+        SourceOfTruthMetadata metadata = CastUtils.of(sourceOfTruthMetadata, SourceOfTruthMetadata.class);
 
         metadata.setToken(token);
-        //metadata.setClientConversationId(conversationId);
-        metadata.setChannel(channel);
         metadata.setDeviceIdentified(deviceIdentified);
 
         AgentMessageEntity assistant = Objects.requireNonNull(
-                getChannelResolver(channel).getAgentRecordStore().getMessage(metadata, assistantMessageId),
+                getChannelResolver(metadata.getChannel()).getAgentRecordStore(metadata).getMessage(assistantMessageId),
                 "执行 [" + assistantMessageId + "] 不存在或已结束"
         );
         SystemException.isTrue(AgentMessageRoleEnum.ASSISTANT.equals(assistant.getRole()), "ID 为 [" + assistantMessageId + "] 的消息记录非助手消息");
@@ -199,49 +198,48 @@ public class AgentManager {
     public Page<AgentMessageEntity> histories(
             PageRequest request,
             MultiValueMap<String, Object> filter,
-            ExecutionChannelEnum channel,
+            BasicSourceOfTruthMetadata sourceOfTruthMetadata,
             String conversationId,
             boolean totalPage,
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        AgentRecordStore agentRecordStore = getChannelResolver(channel).getAgentRecordStore();
 
-        BasicAgentExecutionMetadata metadata = new BasicAgentExecutionMetadata();
-
+        SourceOfTruthMetadata metadata = CastUtils.of(sourceOfTruthMetadata, SourceOfTruthMetadata.class);
         metadata.setToken(token);
-        //metadata.setClientConversationId(conversationId);
-        metadata.setChannel(channel);
         metadata.setDeviceIdentified(deviceIdentified);
+
+        AgentRecordStore agentRecordStore = getChannelResolver(metadata.getChannel()).getAgentRecordStore(metadata);
+        AgentConversationEntity conversation = Objects.requireNonNull(
+                agentRecordStore.getConversation(conversationId),
+                "找不到 ID 为 [" + conversationId + "] 的会话内容"
+        );
+        PrincipalDetailsConstants.equals(conversation, token);
 
         return agentRecordStore.histories(
                 request,
                 filter,
                 conversationId,
-                metadata,
                 totalPage
         );
 
     }
 
     public int positioningMessagePageNumber(
-            ExecutionChannelEnum channel,
+            BasicSourceOfTruthMetadata sourceOfTruthMetadata,
             String conversationId,
             String messageId,
             int pageSize,
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        BasicAgentExecutionMetadata metadata = new BasicAgentExecutionMetadata();
+        SourceOfTruthMetadata metadata = CastUtils.of(sourceOfTruthMetadata, SourceOfTruthMetadata.class);
 
         metadata.setToken(token);
-        //metadata.setClientConversationId(conversationId);
-        metadata.setChannel(channel);
         metadata.setDeviceIdentified(deviceIdentified);
 
-        return getChannelResolver(channel).getAgentRecordStore()
+        return getChannelResolver(metadata.getChannel()).getAgentRecordStore(metadata)
                 .positioningMessagePageNumber(
-                        metadata,
                         conversationId,
                         messageId,
                         pageSize
@@ -250,8 +248,7 @@ public class AgentManager {
 
     public void execute(AgentExecutionMetadata execution) {
         AgentMessageEntity assistant = execution.getAssistantMessage();
-        ExecutionChannelEnum channel = execution.getChannel();
-        AgentChannelResolver resolver = getChannelResolver(channel);
+        AgentChannelResolver resolver = getChannelResolver(execution.getChannel());
 
         Flux<AbstractAssistantMessageContentMetadata> flux;
         if (AgentChatStatusEnum.REQUEST_STOP.equals(assistant.getStatus())) {
@@ -261,7 +258,7 @@ public class AgentManager {
             Msg msg = Msg.builderForRole(MsgRole.USER)
                     .metadata(metadata)
                     .build();
-            resolver.getAgentRecordStore().saveAssistant(execution, assistant);
+            resolver.getAgentRecordStore(execution).saveAssistant(assistant);
             flux = Flux.using(
                     () -> resolver.createHarnessAgent(execution),
                     agent -> executeAgentStreamEvents(agent, List.of(msg), execution),
@@ -272,9 +269,8 @@ public class AgentManager {
                     execution.getUserMessage(),
                     "找不到 ID 为 [" + assistant.getParentId() + "] 的用户消息记录"
             );
-            List<AgentMessageEntity> assistantMessages = resolver.getAgentRecordStore()
+            List<AgentMessageEntity> assistantMessages = resolver.getAgentRecordStore(execution)
                     .findRequestStopAssistantMessage(
-                            execution,
                             assistant.getAgentConversationId()
                     );
             if (CollectionUtils.isNotEmpty(assistantMessages)) {
@@ -350,11 +346,8 @@ public class AgentManager {
             return execution.getUserMessage();
         }
         return getChannelResolver(execution.getChannel())
-                .getAgentRecordStore()
-                .getMessage(
-                        execution,
-                        assistantMessage.getParentId()
-                );
+                .getAgentRecordStore(execution)
+                .getMessage(assistantMessage.getParentId());
     }
 
     private List<ConfirmResult> createRejectConfirmResults(
@@ -371,11 +364,8 @@ public class AgentManager {
                 .toList();
 
         assistantMessage.setStatus(AgentChatStatusEnum.REJECT_ALL);
-        getChannelResolver(execution.getChannel()).getAgentRecordStore()
-                .saveAssistant(
-                        execution,
-                        assistantMessage
-                );
+        getChannelResolver(execution.getChannel()).getAgentRecordStore(execution)
+                .saveAssistant(assistantMessage);
 
         return confirmResults;
     }
@@ -390,13 +380,13 @@ public class AgentManager {
         AgentChannelResolver resolver = getChannelResolver(channel);
         if (!AgentChatStatusEnum.REJECT_ALL.equals(assistantMessage.getStatus())) {
             assistantMessage.setStatus(AgentChatStatusEnum.RUNNING);
-            resolver.getAgentRecordStore().saveAssistant(execution, assistantMessage);
+            resolver.getAgentRecordStore(execution).saveAssistant(assistantMessage);
         }
-        resolver.getAgentRecordStore()
-                .saveConversationStatus(execution, AgentChatStatusEnum.RUNNING);
+        resolver.getAgentRecordStore(execution)
+                .saveConversationStatus(execution.getConversation().getId(), AgentChatStatusEnum.RUNNING);
 
-        RuntimeContext context = execution.toRuntimeContext(resolver);
-
+        RuntimeContext context = execution.toRuntimeContext();
+        context.put(AgentChannelResolver.class, resolver);
         return agent.streamEvents(messages, context)
                 .concatMap(e -> ReactorContextUtils.deferContextual(convertEventToMessageContent(e, context)))
                 .filter(Objects::nonNull)
@@ -411,9 +401,8 @@ public class AgentManager {
             AgentMessageEntity userMessage
     ) {
         AgentMessageEntity assistant = execution.getAssistantMessage();
-        AgentConversationEntity conversation = getChannelResolver(execution.getChannel()).getAgentRecordStore()
+        AgentConversationEntity conversation = getChannelResolver(execution.getChannel()).getAgentRecordStore(execution)
                 .getConversation(
-                        execution,
                         assistant.getAgentConversationId()
                 );
         AgentPluginInstructionContext context = new AgentPluginInstructionContext();
@@ -493,11 +482,8 @@ public class AgentManager {
             AgentExecutionMetadata execution
     ) {
         AgentMessageEntity assistant = execution.getAssistantMessage();
-        AgentConversationEntity conversation = getChannelResolver(execution.getChannel()).getAgentRecordStore()
-                .getConversation(
-                        execution,
-                        assistant.getAgentConversationId()
-                );
+        AgentConversationEntity conversation = getChannelResolver(execution.getChannel()).getAgentRecordStore(execution)
+                .getConversation(assistant.getAgentConversationId());
         if (Objects.isNull(conversation) || !AgentChatStatusEnum.STREAM_END_STATUS.contains(conversation.getStatus())) {
             log.warn("会话 [{}] 当前未处于完成状态略过推送 STREAM_END 事件", assistant.getId());
             return Flux.empty();
@@ -523,19 +509,22 @@ public class AgentManager {
         AgentMessageEntity assistant = execution.getAssistantMessage();
         log.error("助手消息 [{}] 执行失败", assistant.getId(), t);
         AgentChannelResolver resolver = getChannelResolver(execution.getChannel());
+
         CustomizeMetadata content = new CustomizeMetadata();
         content.setEventType(AgentMessageContentTypeEnum.ERROR);
         content.setId(assistant.getId());
         content.getMetadata().put(RestResult.DEFAULT_MESSAGE_NAME, t.getMessage());
+
         assistant.updateContent(content);
         assistant.setStatus(AgentChatStatusEnum.FAILED);
-        resolver.getAgentRecordStore().saveAssistant(execution, assistant);
+
+        resolver.getAgentRecordStore(execution).saveAssistant(assistant);
 
         AgentStatusContentMetadata agentEndContent = new AgentStatusContentMetadata();
         agentEndContent.setId(assistant.getAgentConversationId());
         agentEndContent.setStatus(AgentChatStatusEnum.FAILED);
 
-        resolver.getAgentRecordStore().saveConversationStatus(execution, AgentChatStatusEnum.FAILED);
+        resolver.getAgentRecordStore(execution).saveConversationStatus(execution.getConversation().getId(), AgentChatStatusEnum.FAILED);
         return Flux.just(agentEndContent, content).concatWith(onCompleted(execution));
     }
 
@@ -576,11 +565,15 @@ public class AgentManager {
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        return getChannelResolver(body.getChannel()).resume(body, token, deviceIdentified);
+        AgentExecuteMessageMetadata messageMetadata = CastUtils.of(body.getSourceOfTruth(), AgentExecuteMessageMetadata.class);
+        messageMetadata.setAssistantMessageId(body.getAssistantMessageId());
+        messageMetadata.setDeviceIdentified(deviceIdentified);
+        AgentExecutionMetadata execution = Objects.requireNonNull(getAgentExecutionMetadata(messageMetadata, token), "找不到 AgentExecutionMetadata 内容");
+        return getChannelResolver(execution.getChannel()).resume(body, execution);
     }
 
     public void deleteConversation(
-            List<IdValueMetadata<String, ExecutionChannelEnum>> conversations,
+            List<IdValueMetadata<String, BasicSourceOfTruthMetadata>> conversations,
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
@@ -588,54 +581,48 @@ public class AgentManager {
     }
 
     public void deleteConversation(
-            IdValueMetadata<String, ExecutionChannelEnum> metadata,
+            IdValueMetadata<String, BasicSourceOfTruthMetadata> metadata,
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        AgentRecordStore agentRecordStore = getChannelResolver(metadata.getValue()).getAgentRecordStore();
 
-        BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
+        SourceOfTruthMetadata execution = CastUtils.of(metadata.getValue(), SourceOfTruthMetadata.class);
 
         execution.setToken(token);
-        execution.setChannel(metadata.getValue());
         execution.setDeviceIdentified(deviceIdentified);
 
-        AgentConversationEntity conversation = agentRecordStore.getConversation(execution, metadata.getId());
+        AgentRecordStore agentRecordStore = getChannelResolver(execution.getChannel()).getAgentRecordStore(execution);
+
+        AgentConversationEntity conversation = agentRecordStore.getConversation(metadata.getId());
         PrincipalDetailsConstants.equals(conversation, token);
 
-        agentRecordStore.deleteConversationFiles(conversation, execution);
-        agentRecordStore.listConversations(execution).stream()
+        agentRecordStore.deleteConversationFiles(conversation);
+        agentRecordStore.listConversations().stream()
                 .filter(item -> Strings.CS.equals(item.getParentId(), conversation.getId()))
                 .forEach(item -> deleteConversation(IdValueMetadata.of(item.getId(), metadata.getValue()), token, deviceIdentified));
 
-        BasicAgentExecutionMetadata basic = new BasicAgentExecutionMetadata();
-        basic.setChannel(metadata.getValue());
-        basic.setDeviceIdentified(deviceIdentified);
-        basic.setToken(token);
 
-        getChannelResolver(metadata.getValue()).getAgentStateStore(basic)
-                .delete(SourceOfTruthFileSystemFactory.segment(conversation.getPrincipal()), conversation.getId());
+        getChannelResolver(execution.getChannel()).getAgentStateStore(execution)
+                .delete(SourceOfTruthFilesystemFactory.segment(conversation.getPrincipal()), conversation.getId());
 
         agentSseStreamPublishResolver.remove(conversation.getId());
     }
 
     public String interrupt(
             String assistantMessageId,
-            ExecutionChannelEnum channel,
+            BasicSourceOfTruthMetadata sourceOfTruthMetadata,
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        AgentChannelResolver resolver = getChannelResolver(channel);
 
-        BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
-
+        SourceOfTruthMetadata execution = CastUtils.of(sourceOfTruthMetadata, SourceOfTruthMetadata.class);
         execution.setToken(token);
-        //execution.setClientConversationId(metadata.getId());
-        execution.setChannel(channel);
         execution.setDeviceIdentified(deviceIdentified);
 
+        AgentChannelResolver resolver = getChannelResolver(execution.getChannel());
+
         AgentMessageEntity assistant = Objects.requireNonNull(
-                resolver.getAgentRecordStore().getMessage(execution, assistantMessageId),
+                resolver.getAgentRecordStore(execution).getMessage(assistantMessageId),
                 "执行 [" + assistantMessageId + "] 不存在或已结束"
         );
         PrincipalDetailsConstants.equals(assistant, token);
@@ -654,30 +641,27 @@ public class AgentManager {
             AuditAuthenticationToken token
     ) {
         AgentChannelResolver channelResolver = getChannelResolver(message.getChannel());
-        AgentRecordStore agentRecordStore = channelResolver.getAgentRecordStore();
 
-        BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
-
+        SourceOfTruthMetadata execution = CastUtils.of(message, SourceOfTruthMetadata.class);
         execution.setToken(token);
-        execution.setChannel(message.getChannel());
-        execution.setDeviceIdentified(message.getDeviceIdentified());
 
+        AgentRecordStore agentRecordStore = channelResolver.getAgentRecordStore(execution);
 
-        AgentMessageEntity assistant = agentRecordStore.getMessage(execution, message.getRef());
+        AgentMessageEntity assistant = agentRecordStore.getMessage(message.getAssistantMessageId());
         if (Objects.isNull(assistant)) {
             return null;
         }
 
         AgentMessageEntity userMessage = Objects.requireNonNull(
-                agentRecordStore.getMessage(execution, assistant.getParentId()),
+                agentRecordStore.getMessage(assistant.getParentId()),
                 "找不到 ID 为 [" + assistant.getParentId() + "] 的用户消息记录"
         );
         AgentConversationEntity conversation = Objects.requireNonNull(
-                agentRecordStore.getConversation(execution, assistant.getAgentConversationId()),
+                agentRecordStore.getConversation(assistant.getAgentConversationId()),
                 "找不到 ID 为 [" + assistant.getAgentConversationId() + "] 的会话内容"
         );
         AgentConversationEntity workspace = Objects.requireNonNull(
-                agentRecordStore.getConversation(execution, conversation.getParentId()),
+                agentRecordStore.getConversation(conversation.getParentId()),
                 "找不到 ID 为 [" + conversation.getParentId() + "] 的工作空间内容"
         );
 

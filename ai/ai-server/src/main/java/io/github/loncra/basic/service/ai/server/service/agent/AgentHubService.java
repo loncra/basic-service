@@ -11,7 +11,7 @@ import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginInstallWorkspac
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginOrderEnum;
 import io.github.loncra.basic.service.ai.server.domain.body.UserPluginRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
-import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
@@ -87,12 +87,13 @@ public class AgentHubService {
         } else {
             SystemException.isTrue(CollectionUtils.isNotEmpty(body.getWorkspaces()), () -> new ServiceException("指定工作空间数据不能为空"));
             for (PluginInstallWorkspaceBody b : body.getWorkspaces()) {
-                BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
+                SourceOfTruthMetadata execution = new SourceOfTruthMetadata();
                 execution.setDeviceIdentified(deviceIdentified);
                 execution.setToken(token);
                 execution.setChannel(b.getValue());
+                execution.setOwnership(body.getOwnership());
 
-                AgentConversationEntity workspace = agentManager.getChannelResolver(b.getValue()).getAgentRecordStore().getConversation(execution, b.getId());
+                AgentConversationEntity workspace = agentManager.getChannelResolver(b.getValue()).getAgentRecordStore(execution).getConversation(b.getId());
 
                 userPluginInstallManager.install(workspace, entity, token, deviceIdentified);
             }
@@ -139,11 +140,6 @@ public class AgentHubService {
             List<AgentConversationEntity> workspaces = agentManager.findWorkspaces(token, deviceIdentified);
 
             for (AgentConversationEntity workspace : workspaces) {
-                BasicAgentExecutionMetadata execution = new BasicAgentExecutionMetadata();
-                execution.setDeviceIdentified(deviceIdentified);
-                execution.setToken(token);
-                execution.setChannel(workspace.toIdNameValueMetadata().getValue());
-
                 userPluginInstallManager.removeFromWorkspace(workspace, body, token, deviceIdentified);
             }
         } else {

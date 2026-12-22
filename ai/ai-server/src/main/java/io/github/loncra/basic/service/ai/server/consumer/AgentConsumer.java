@@ -57,7 +57,7 @@ public class AgentConsumer {
 
         SecurityContext securityContext = SecurityContextHolder.getContext();
         if (Objects.isNull(securityContext.getAuthentication()) || !AuditAuthenticationToken.class.isAssignableFrom(securityContext.getAuthentication().getClass())) {
-            log.info("ID 为 [{}] 的助手消息在本次消费中无法获取认证信息跳过执行", executeMessage.getRef());
+            log.info("ID 为 [{}] 的助手消息在本次消费中无法获取认证信息跳过执行", executeMessage.getAssistantMessageId());
             channel.basicNack(tag, false, false);
             return;
         }
@@ -68,14 +68,14 @@ public class AgentConsumer {
             execution = agentManager.getAgentExecutionMetadata(executeMessage, token);
         }
         catch (Exception e) {
-            log.info("执行引用 [{}] 组装执行内容失败，跳过执行: {}", executeMessage.getRef(), e.getMessage());
+            log.info("执行引用 [{}] 组装执行内容失败，跳过执行: {}", executeMessage.getAssistantMessageId(), e.getMessage());
             channel.basicAck(tag, false);
             return;
         }
 
         AgentMessageEntity assistant = Objects.nonNull(execution) ? execution.getAssistantMessage() : null;
         if (Objects.isNull(assistant)) {
-            log.info("找不到 ID 为 [{}] 的助手消息", executeMessage.getRef());
+            log.info("找不到 ID 为 [{}] 的助手消息", executeMessage.getAssistantMessageId());
             channel.basicNack(tag, false, false);
             return;
         }

@@ -10,19 +10,17 @@ import io.agentscope.harness.agent.skill.WorkspaceSkillRepository;
 import io.agentscope.harness.agent.skill.runtime.ShellPathPolicy;
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatResponseBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentResumeRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
-import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecuteMessageMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
-import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
-import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFileSystemFactory;
+import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.rpc.ClientRpcSandboxFilesystem;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.rpc.RpcFilesystemScope;
 import io.github.loncra.basic.service.auth.api.enumerate.TerminalTypeEnum;
+import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.basic.service.message.api.domian.metadata.SocketSessionMetadata;
 import io.github.loncra.basic.service.message.api.service.SocketServiceClient;
 import io.github.loncra.framework.commons.CastUtils;
@@ -96,23 +94,24 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
     }
 
     @Override
-    public AgentChatBasicResponseBody resume(
-            AgentResumeRequestBody body,
+    protected List<AgentConversationEntity> doFindConversations(
             AuditAuthenticationToken token,
             String deviceIdentified
     ) {
-        AgentChatBasicResponseBody responseBody = super.resume(body, token, deviceIdentified);
-        agentSseStreamPublishResolver.sendExecuteMessage(
-                AgentExecuteMessageMetadata.of(getChannel(), responseBody.getAssistantMessageId(), deviceIdentified),
-                false
-        );
-        return responseBody;
+
+        SourceOfTruthMetadata execution = new SourceOfTruthMetadata();
+        execution.setChannel(getChannel());
+        execution.setToken(token);
+        execution.setDeviceIdentified(deviceIdentified);
+        execution.setOwnership(OwnershipEnum.USER);
+
+        return getAgentRecordStore(execution).listConversations();
     }
 
     @Override
     protected void preCreateConversation(
             AgentConversationEntity workspace,
-            BasicAgentExecutionMetadata execution
+            SourceOfTruthMetadata execution
     ) {
         if (!AgentConversationTypeEnum.DEFAULT_WORKSPACE.equals(workspace.getType())) {
             return ;
@@ -133,9 +132,9 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
     protected List<AgentSkillRepository> getAgentSkillRepositories(AgentExecutionMetadata executionMetadata) {
         List<AgentSkillRepository> result = new LinkedList<>();
 
-        BasicAgentExecutionMetadata basicAgentExecution = CastUtils.of(executionMetadata, BasicAgentExecutionMetadata.class);
+        SourceOfTruthMetadata basicAgentExecution = CastUtils.of(executionMetadata, SourceOfTruthMetadata.class);
         basicAgentExecution.setChannel(ExecutionChannelEnum.CLOUD);
-        AbstractFilesystem cloudUserDataFilesystem = sourceOfTruthFileSystemFactory.getUserDataDirFilesystem(basicAgentExecution);
+        AbstractFilesystem cloudUserDataFilesystem = sourceOfTruthFileSystemFactory.getPrincipalFilesystem(basicAgentExecution);
         result.add(new WorkspaceSkillRepository(cloudUserDataFilesystem, PluginTypeEnum.SKILL.getValue()));
 
         return result;
@@ -155,9 +154,8 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
         );
 
         Function<String, AbstractFilesystem> storeBackend = dir -> sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(
-                execution.getToken(),
-                execution.getDeviceIdentified(),
-                execution.getWorkspace(),
+                execution,
+                execution.getWorkspace().getId(),
                 dir
         );
 
@@ -166,11 +164,6 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
                 .abstractFilesystem(new RoutedSandboxFilesystem(workspacePipe, userLevelRouteMap(storeBackend)))
                 .environmentMemory(createEnvironmentMemory(execution))
                 .build();
-    }
-
-    @Override
-    protected AbstractFilesystem openRecords(BasicAgentExecutionMetadata executionMetadata) {
-        return sourceOfTruthFileSystemFactory.getUserDataDirFilesystem(executionMetadata);
     }
 
     private RpcFilesystemScope resolveWorkspaceScope(
@@ -223,7 +216,7 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
                 UserAgent.class.getSimpleName(),userAgent,
                 SocketSessionMetadata.EXECUTE_SHELL_METADATA_NAME, executeShell,
                 ShellPathPolicy.class.getSimpleName(), ShellPathPolicy.SANDBOX_WORKSPACE_PREFIX,
-                SourceOfTruthFileSystemFactory.WORKSPACE_DIR, execution.getWorkspace()
+                SourceOfTruthFilesystemFactory.WORKSPACE_DIR, execution.getWorkspace()
         );
 
         return getEnvironmentMemory(executeShell, variables);

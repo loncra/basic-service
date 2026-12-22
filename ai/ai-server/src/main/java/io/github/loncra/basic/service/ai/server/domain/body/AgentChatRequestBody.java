@@ -1,7 +1,9 @@
 package io.github.loncra.basic.service.ai.server.domain.body;
 
+import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AgentChatMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -21,5 +23,5 @@ public class AgentChatRequestBody extends AgentChatMetadata {
     private Long modelId;
 
     @NotNull
-    private ExecutionChannelEnum channel;
+    private BasicSourceOfTruthMetadata sourceOfTruth;
 }

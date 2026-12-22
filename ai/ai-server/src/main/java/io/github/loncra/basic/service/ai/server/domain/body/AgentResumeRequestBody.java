@@ -1,9 +1,10 @@
 package io.github.loncra.basic.service.ai.server.domain.body;
 
-import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
+import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 
 import java.io.Serial;
 import java.io.Serializable;
@@ -18,12 +19,11 @@ public class AgentResumeRequestBody implements Serializable {
     @NotNull
     private String assistantMessageId;
 
+    private BasicSourceOfTruthMetadata sourceOfTruth;
+
     @NotEmpty
     @NotNull
     private List<ConfirmResult> confirmResults = new LinkedList<>();
-
-    @NotNull
-    private ExecutionChannelEnum channel;
 
     @Data
     public static class ConfirmResult implements Serializable {

@@ -1,24 +1,21 @@
 package io.github.loncra.basic.service.ai.server.domain.metadata.agent;
 
-import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
-import lombok.AllArgsConstructor;
+import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.io.Serial;
-import java.io.Serializable;
 
 @Data
 @NoArgsConstructor
-@AllArgsConstructor(staticName = "of")
-public class AgentExecuteMessageMetadata implements Serializable {
+@EqualsAndHashCode(callSuper = true)
+public class AgentExecuteMessageMetadata extends BasicSourceOfTruthMetadata {
 
     @Serial
     private static final long serialVersionUID = 1L;
 
-    private ExecutionChannelEnum channel;
-
-    private String ref;
+    private String assistantMessageId;
 
     private String deviceIdentified;
 }

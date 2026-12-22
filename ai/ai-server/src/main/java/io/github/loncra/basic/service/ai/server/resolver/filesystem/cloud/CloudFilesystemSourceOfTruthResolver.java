@@ -3,8 +3,8 @@ package io.github.loncra.basic.service.ai.server.resolver.filesystem.cloud;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.server.config.SourceOfTruthConfig;
-import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
-import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFileSystemResolver;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
+import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemResolver;
 import io.github.loncra.framework.commons.exception.SystemException;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -14,7 +14,7 @@ import java.util.List;
 
 @Component
 @RequiredArgsConstructor
-public class CloudFilesystemSourceOfTruthResolver implements SourceOfTruthFileSystemResolver {
+public class CloudFilesystemSourceOfTruthResolver implements SourceOfTruthFilesystemResolver {
 
     @Getter
     private final SourceOfTruthConfig sourceOfTruthConfig;
@@ -35,7 +35,7 @@ public class CloudFilesystemSourceOfTruthResolver implements SourceOfTruthFileSy
     }
 
     @Override
-    public AbstractFilesystem getSourceOfTruthFileSystem(BasicAgentExecutionMetadata execution, String relativePath) {
+    public AbstractFilesystem getSourceOfTruthFileSystem(SourceOfTruthMetadata execution, String relativePath) {
         return getSourceOfTruthFileSystem(relativePath);
     }
 }

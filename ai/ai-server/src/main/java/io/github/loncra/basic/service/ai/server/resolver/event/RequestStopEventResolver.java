@@ -49,7 +49,7 @@ public class RequestStopEventResolver extends AbstractAgentEventResolver<Customi
         assistant.setStatus(AgentChatStatusEnum.REQUEST_STOP);
         AgentExecutionMetadata execution = Objects.requireNonNull(context.get(AgentExecutionMetadata.class), "找不到执行元数据");
         AgentChannelResolver agentChannelResolver = context.get(AgentChannelResolver.class);
-        agentChannelResolver.getAgentRecordStore().saveAssistant(execution, assistant);
+        agentChannelResolver.getAgentRecordStore(execution).saveAssistant(assistant);
         return true;
     }
 

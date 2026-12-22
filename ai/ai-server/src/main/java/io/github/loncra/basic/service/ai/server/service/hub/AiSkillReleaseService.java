@@ -8,7 +8,7 @@ import io.agentscope.harness.agent.filesystem.model.ReadResult;
 import io.github.loncra.basic.service.ai.server.config.SkillConfig;
 import io.github.loncra.basic.service.ai.server.dao.hub.AiSkillReleaseDao;
 import io.github.loncra.basic.service.ai.server.domain.entity.hub.AiSkillReleaseEntity;
-import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFileSystemFactory;
+import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.cloud.CloudFilesystemSourceOfTruthResolver;
 import io.github.loncra.framework.commons.enumerate.basic.YesOrNo;
 import io.github.loncra.framework.commons.exception.ServiceException;
@@ -122,7 +122,7 @@ public class AiSkillReleaseService extends BasicService<AiSkillReleaseDao, AiSki
     public Long snapshot(
             Long packageId,
             String version,
-            List<SourceOfTruthFileSystemFactory.PathFileData> fileData,
+            List<SourceOfTruthFilesystemFactory.PathFileData> fileData,
             String changelog
     ) {
         boolean duplicated = lambdaQuery()
@@ -145,7 +145,7 @@ public class AiSkillReleaseService extends BasicService<AiSkillReleaseDao, AiSki
         release.setEnabled(YesOrNo.Yes);
         insert(release);
         SystemException.isTrue(Objects.nonNull(release.getId()), () -> new ServiceException("写入 Skill 版本失败"));
-        for (SourceOfTruthFileSystemFactory.PathFileData file : fileData) {
+        for (SourceOfTruthFilesystemFactory.PathFileData file : fileData) {
             String relativePath = Strings.CS.removeStart(file.path(), AntPathMatcher.DEFAULT_PATH_SEPARATOR + packageId + AntPathMatcher.DEFAULT_PATH_SEPARATOR);
             String releasePath = String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, packageId.toString(), version, relativePath);
             getSourceOfTruthFileSystem().write(RuntimeContext.empty(), releasePath, file.content());
@@ -202,12 +202,12 @@ public class AiSkillReleaseService extends BasicService<AiSkillReleaseDao, AiSki
     }
 
     private String hashWorkspaceFiles(
-            List<SourceOfTruthFileSystemFactory.PathFileData> files,
+            List<SourceOfTruthFilesystemFactory.PathFileData> files,
             Long releaseId
     ) {
         MessageDigest digest = DigestUtils.getSha256Digest();
         files.stream()
-                .sorted(Comparator.comparing(SourceOfTruthFileSystemFactory.PathFileData::path))
+                .sorted(Comparator.comparing(SourceOfTruthFilesystemFactory.PathFileData::path))
                 .forEach(file -> {
                     String relative = file.path();
                     digest.update(relative.getBytes(StandardCharsets.UTF_8));

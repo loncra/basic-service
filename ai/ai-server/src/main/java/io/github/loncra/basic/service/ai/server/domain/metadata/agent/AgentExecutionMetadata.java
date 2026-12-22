@@ -3,19 +3,24 @@ package io.github.loncra.basic.service.ai.server.domain.metadata.agent;
 import io.agentscope.core.agent.RuntimeContext;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
-import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
-import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFileSystemFactory;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.io.Serial;
-import java.util.Objects;
 
 @Data
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true)
-public class AgentExecutionMetadata extends BasicAgentExecutionMetadata {
+public class AgentExecutionMetadata extends SourceOfTruthMetadata {
+
+    public static final String CONVERSATION_KEY = "conversation";
+
+    public static final String WORKSPACE_KEY = "workspace";
+
+    public static final String USER_MESSAGE_KEY = "userMessage";
+
+    public static final String ASSISTANT_MESSAGE_KEY = "assistantMessage";
 
     @Serial
     private static final long serialVersionUID = 3052411398538532515L;
@@ -28,15 +33,11 @@ public class AgentExecutionMetadata extends BasicAgentExecutionMetadata {
 
     private AgentMessageEntity assistantMessage;
 
-    public RuntimeContext toRuntimeContext(AgentChannelResolver agentChannelResolver) {
-        RuntimeContext.Builder builder = RuntimeContext.builder()
-                .userId(SourceOfTruthFileSystemFactory.segment(getToken().getName()))
+    public RuntimeContext toRuntimeContext() {
+        return obtainRuntimeContextBuilder()
                 .sessionId(conversation.getId())
-                .put(AgentExecutionMetadata.class, this);
-        if (Objects.nonNull(agentChannelResolver)) {
-            builder.put(AgentChannelResolver.class, agentChannelResolver);
-        }
-        return builder.build();
+                .put(AgentExecutionMetadata.class, this)
+                .build();
     }
 
 

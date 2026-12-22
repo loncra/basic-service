@@ -2,73 +2,67 @@ package io.github.loncra.basic.service.ai.server.resolver.filesystem;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
+import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
-import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
-import io.github.loncra.basic.service.ai.server.domain.metadata.agent.BasicAgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusEnum;
+import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageRoleEnum;
 import io.github.loncra.basic.service.ai.server.resolver.AgentRecordStore;
+import io.github.loncra.framework.commons.id.metadata.IdValueMetadata;
 
 import java.util.Comparator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Function;
 
 public final class FilesystemAgentRecordStore implements AgentRecordStore {
 
-    private final Function<BasicAgentExecutionMetadata, AbstractFilesystem> records;
+    private final AbstractFilesystem filesystem;
 
-    public FilesystemAgentRecordStore(Function<BasicAgentExecutionMetadata, AbstractFilesystem> records) {
-        this.records = records;
+    public FilesystemAgentRecordStore(AbstractFilesystem filesystem) {
+        this.filesystem = filesystem;
     }
 
     @Override
     public void updateConversation(
-            AgentConversationEntity conversation,
-            BasicAgentExecutionMetadata executionMetadata
+            AgentConversationEntity conversation
     ) {
-        SourceOfTruthFileSystemFactory.writeObject(
-                records.apply(executionMetadata),
-                SourceOfTruthFileSystemFactory.getConversationFile(conversation.getId()),
+        SourceOfTruthFilesystemFactory.writeObject(
+                filesystem,
+                SourceOfTruthFilesystemFactory.getConversationFile(conversation.getId()),
                 conversation
         );
     }
 
     @Override
     public void insertConversation(
-            AgentConversationEntity conversation,
-            BasicAgentExecutionMetadata executionMetadata
+            AgentConversationEntity conversation
     ) {
-        updateConversation(conversation, executionMetadata);
+        updateConversation(conversation);
     }
 
     @Override
     public AgentConversationEntity getConversation(
-            BasicAgentExecutionMetadata executionMetadata,
             String conversationId
     ) {
-        AbstractFilesystem filesystem = records.apply(executionMetadata);
-        String path = SourceOfTruthFileSystemFactory.getConversationFile(conversationId);
-        return SourceOfTruthFileSystemFactory.readObject(filesystem, path, AgentConversationEntity.class);
+        String path = SourceOfTruthFilesystemFactory.getConversationFile(conversationId);
+        return SourceOfTruthFilesystemFactory.readObject(filesystem, path, AgentConversationEntity.class);
 
     }
 
     @Override
     public void saveMessage(
-            AgentMessageEntity message,
-            BasicAgentExecutionMetadata executionMetadata
+            AgentMessageEntity message
     ) {
 
-        AbstractFilesystem store = records.apply(executionMetadata);
-        SourceOfTruthFileSystemFactory.writeObject(store, SourceOfTruthFileSystemFactory.getMessageFile(message.getId()), message);
-        List<String> messageIds = readMessageIds(store, message.getAgentConversationId());
+        SourceOfTruthFilesystemFactory.writeObject(filesystem, SourceOfTruthFilesystemFactory.getMessageFile(message.getId()), message);
+        List<String> messageIds = readMessageIds(message.getAgentConversationId());
         if (!messageIds.contains(message.getId())) {
             messageIds.add(message.getId());
-            SourceOfTruthFileSystemFactory.writeObject(
-                    store,
-                    SourceOfTruthFileSystemFactory.getMessageIndexFile(message.getAgentConversationId()),
+            SourceOfTruthFilesystemFactory.writeObject(
+                    filesystem,
+                    SourceOfTruthFilesystemFactory.getMessageIndexFile(message.getAgentConversationId()),
                     messageIds
             );
         }
@@ -76,33 +70,28 @@ public final class FilesystemAgentRecordStore implements AgentRecordStore {
 
     @Override
     public AgentMessageEntity getMessage(
-            BasicAgentExecutionMetadata executionMetadata,
             String messageId
     ) {
-        AbstractFilesystem filesystem = records.apply(executionMetadata);
-        String path = SourceOfTruthFileSystemFactory.getMessageFile(messageId);
-        return SourceOfTruthFileSystemFactory.readObject(filesystem, path, AgentMessageEntity.class);
+        String path = SourceOfTruthFilesystemFactory.getMessageFile(messageId);
+        return SourceOfTruthFilesystemFactory.readObject(filesystem, path, AgentMessageEntity.class);
     }
 
     @Override
     public List<AgentMessageEntity> getConversationMessages(
-            BasicAgentExecutionMetadata executionMetadata,
             String conversationId
     ) {
 
-        AbstractFilesystem filesystem = records.apply(executionMetadata);
-        return readMessageIds(filesystem, conversationId).stream()
-                .map(id -> getMessage(executionMetadata, id))
+        return readMessageIds( conversationId).stream()
+                .map(this::getMessage)
                 .filter(Objects::nonNull)
                 .toList();
     }
 
     @Override
     public List<AgentMessageEntity> findRequestStopAssistantMessage(
-            BasicAgentExecutionMetadata executionMetadata,
             String conversationId
     ) {
-        return getConversationMessages(executionMetadata, conversationId).stream()
+        return getConversationMessages(conversationId).stream()
                 .filter(item -> AgentChatStatusEnum.REQUEST_STOP.equals(item.getStatus()))
                 .filter(item -> AgentMessageRoleEnum.ASSISTANT.equals(item.getRole()))
                 .toList();
@@ -110,39 +99,43 @@ public final class FilesystemAgentRecordStore implements AgentRecordStore {
 
     @Override
     public List<AgentConversationEntity> listConversations(
-            BasicAgentExecutionMetadata executionMetadata
     ) {
-        AbstractFilesystem store = records.apply(executionMetadata);
-        return SourceOfTruthFileSystemFactory.listNames(store, SourceOfTruthFileSystemFactory.CONVERSATIONS_DIR).stream()
-                .filter(name -> name.endsWith(SourceOfTruthFileSystemFactory.JSON_SUFFIX))
-                .map(name -> name.substring(0, name.length() - SourceOfTruthFileSystemFactory.JSON_SUFFIX.length()))
-                .map(id -> SourceOfTruthFileSystemFactory.readObject(store, SourceOfTruthFileSystemFactory.getConversationFile(id), AgentConversationEntity.class))
+        return SourceOfTruthFilesystemFactory.listNames(filesystem, SourceOfTruthFilesystemFactory.CONVERSATIONS_DIR).stream()
+                .filter(name -> name.endsWith(SourceOfTruthFilesystemFactory.JSON_SUFFIX))
+                .map(name -> name.substring(0, name.length() - SourceOfTruthFilesystemFactory.JSON_SUFFIX.length()))
+                .map(id -> SourceOfTruthFilesystemFactory.readObject(filesystem, SourceOfTruthFilesystemFactory.getConversationFile(id), AgentConversationEntity.class))
                 .filter(Objects::nonNull)
                 .toList();
     }
 
     @Override
     public void deleteConversationFiles(
-            AgentConversationEntity conversation,
-            BasicAgentExecutionMetadata executionMetadata
+            AgentConversationEntity conversation
     ) {
 
-        AbstractFilesystem store = records.apply(executionMetadata);
-        for (String messageId : readMessageIds(store, conversation.getId())) {
-            SourceOfTruthFileSystemFactory.deleteFile(store, SourceOfTruthFileSystemFactory.getMessageFile(messageId));
+        if (AgentConversationTypeEnum.WORKSPACE_CONVERSATION.equals(conversation.getType())) {
+            for (String messageId : readMessageIds(conversation.getId())) {
+                SourceOfTruthFilesystemFactory.deleteFile(filesystem, SourceOfTruthFilesystemFactory.getMessageFile(messageId));
+            }
+            SourceOfTruthFilesystemFactory.deleteFile(filesystem, SourceOfTruthFilesystemFactory.getMessageIndexFile(conversation.getId()));
+        } else {
+            SourceOfTruthFilesystemFactory.deleteFile(filesystem, SourceOfTruthFilesystemFactory.getWorkspaceDataDir(conversation.getId()));
+            IdValueMetadata<String, ExecutionChannelEnum> idValueMetadata = conversation.toIdNameValueMetadata();
+            if (ExecutionChannelEnum.CLOUD.equals(idValueMetadata.getValue())) {
+                SourceOfTruthFilesystemFactory.deleteFile(filesystem, SourceOfTruthFilesystemFactory.getWorkspaceDir(conversation.getId()));
+            }
         }
-        SourceOfTruthFileSystemFactory.deleteFile(store, SourceOfTruthFileSystemFactory.getMessageIndexFile(conversation.getId()));
-        SourceOfTruthFileSystemFactory.deleteFile(store, SourceOfTruthFileSystemFactory.getConversationFile(conversation.getId()));
+
+        SourceOfTruthFilesystemFactory.deleteFile(filesystem, SourceOfTruthFilesystemFactory.getConversationFile(conversation.getId()));
     }
 
     @Override
     public int positioningMessagePageNumber(
-            BasicAgentExecutionMetadata executionMetadata,
             String conversationId,
             String messageId,
             int pageSize
     ) {
-        List<AgentMessageEntity> messages = getConversationMessages(executionMetadata, conversationId).stream()
+        List<AgentMessageEntity> messages = getConversationMessages(conversationId).stream()
                 .sorted(Comparator.comparing(AgentMessageEntity::getId).reversed())
                 .toList();
         int index = 0;
@@ -157,30 +150,28 @@ public final class FilesystemAgentRecordStore implements AgentRecordStore {
 
     @Override
     public void saveAssistant(
-            AgentExecutionMetadata execution,
             AgentMessageEntity assistant
     ) {
-        saveMessage(assistant, execution);
+        saveMessage(assistant);
     }
 
     @Override
     public void saveConversationStatus(
-            AgentExecutionMetadata execution,
+            String conversationId,
             AgentChatStatusEnum status
     ) {
-        AgentConversationEntity conversation = execution.getConversation();
+        AgentConversationEntity conversation = getConversation(conversationId);
         if (Objects.isNull(conversation)) {
             return;
         }
         conversation.setStatus(status);
-        updateConversation(conversation, execution);
+        updateConversation(conversation);
     }
 
     private List<String> readMessageIds(
-            AbstractFilesystem store,
             String conversationId
     ) {
-        List<String> result = SourceOfTruthFileSystemFactory.readObject(store, SourceOfTruthFileSystemFactory.getMessageIndexFile(conversationId), new TypeReference<>() {});
+        List<String> result = SourceOfTruthFilesystemFactory.readObject(filesystem, SourceOfTruthFilesystemFactory.getMessageIndexFile(conversationId), new TypeReference<>() {});
         if (Objects.isNull(result)) {
             return new LinkedList<>();
         }

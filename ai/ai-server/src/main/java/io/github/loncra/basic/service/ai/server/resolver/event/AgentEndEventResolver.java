@@ -12,6 +12,7 @@ import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusE
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
 import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
 import io.github.loncra.basic.service.ai.server.resolver.AgentEventResolver;
+import io.github.loncra.basic.service.ai.server.resolver.AgentRecordStore;
 import io.github.loncra.basic.service.commons.constants.SystemConstants;
 import io.github.loncra.framework.commons.CastUtils;
 import lombok.RequiredArgsConstructor;
@@ -38,10 +39,11 @@ public class AgentEndEventResolver implements AgentEventResolver {
         List<AbstractAssistantMessageContentMetadata> result = new LinkedList<>();
         AgentExecutionMetadata execution = context.get(AgentExecutionMetadata.class);
         AgentChannelResolver agentChannelResolver = context.get(AgentChannelResolver.class);
+        AgentRecordStore agentRecordStore = agentChannelResolver.getAgentRecordStore(execution);
         if (assistant.getStatus() == AgentChatStatusEnum.RUNNING) {
             assistant.setStatus(AgentChatStatusEnum.COMPLETED);
 
-            agentChannelResolver.getAgentRecordStore().saveAssistant(execution, assistant);
+            agentRecordStore.saveAssistant(assistant);
             AgentEndEvent endEvent = CastUtils.cast(event);
 
             CustomizeMetadata metadata = new CustomizeMetadata();
@@ -51,7 +53,7 @@ public class AgentEndEventResolver implements AgentEventResolver {
             metadata.getMetadata().put(SystemConstants.STATUS_TABLE_FIELD_NAME, assistant.getStatus());
             result.add(metadata);
         }
-        agentChannelResolver.getAgentRecordStore().saveConversationStatus(execution, assistant.getStatus());
+        agentRecordStore.saveConversationStatus(execution.getConversation().getId(), assistant.getStatus());
 
         AgentStatusContentMetadata metadata = new AgentStatusContentMetadata();
         metadata.setId(assistant.getAgentConversationId());

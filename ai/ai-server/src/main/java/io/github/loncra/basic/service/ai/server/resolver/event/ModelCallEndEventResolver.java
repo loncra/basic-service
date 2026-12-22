@@ -48,7 +48,7 @@ public class ModelCallEndEventResolver implements AgentEventResolver {
         AgentExecutionMetadata execution = context.get(AgentExecutionMetadata.class);
 
         AgentChannelResolver agentChannelResolver = context.get(AgentChannelResolver.class);
-        agentChannelResolver.getAgentRecordStore().saveAssistant(execution, assistant);
+        agentChannelResolver.getAgentRecordStore(execution).saveAssistant(assistant);
 
         usage.setAssistantMessageId(assistant.getId());
 
