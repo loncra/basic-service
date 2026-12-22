@@ -107,7 +107,7 @@ public class AgentManager {
     }
 
     @Concurrent(
-            value = CONCURRENT_PREFIX + "[#body.channel]:[#body.agentConversationId]",
+            value = CONCURRENT_PREFIX + "[#body.sourceOfTruth.channel]:[#body.agentConversationId]",
             condition = "[#body.agentConversationId != null]"
     )
     public AgentChatResponseBody chat(

@@ -113,7 +113,6 @@ public class CloudAgentChannelResolver extends AbstractAgentChannelResolver {
             String deviceIdentified
     ) {
 
-
         SourceOfTruthMetadata execution = new SourceOfTruthMetadata();
         execution.setChannel(getChannel());
         execution.setToken(token);

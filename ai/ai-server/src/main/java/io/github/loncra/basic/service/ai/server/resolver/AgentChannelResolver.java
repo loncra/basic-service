@@ -42,9 +42,7 @@ public interface AgentChannelResolver {
     AgentConversationEntity saveConversation(
             AgentConversationEntity body,
             AuditAuthenticationToken token,
-            String deviceIdentified/*,
-            AgentConversationTypeEnum type,
-            OwnershipEnum ownership*/
+            String deviceIdentified
     );
 
     List<AgentConversationEntity> findConversations(
@@ -52,22 +50,10 @@ public interface AgentChannelResolver {
             String deviceIdentified
     );
 
-    default List<AgentConversationEntity> findWorkspaces(
+    List<AgentConversationEntity> findWorkspaces(
             AuditAuthenticationToken token,
             String deviceIdentified
-    ) {
-
-        SourceOfTruthMetadata executionMetadata = new SourceOfTruthMetadata();
-        executionMetadata.setDeviceIdentified(deviceIdentified);
-        executionMetadata.setChannel(getChannel());
-        executionMetadata.setToken(token);
-
-        List<AgentConversationEntity> list = findConversations(token, deviceIdentified);
-
-        return list.stream()
-                .filter(s -> !AgentConversationTypeEnum.WORKSPACE_CONVERSATION.equals(s.getType()))
-                .toList();
-    }
+    );
 
     HarnessAgent createHarnessAgent(AgentExecutionMetadata execution);
 

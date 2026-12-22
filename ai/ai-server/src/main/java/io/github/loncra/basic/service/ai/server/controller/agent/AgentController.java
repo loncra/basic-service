@@ -156,7 +156,7 @@ public class AgentController {
         );
     }
 
-    @GetMapping("message/positioning/page/number/{conversationId}/{messageId}/{pageSize:\\d+}")
+    @PostMapping("message/positioning/page/number/{conversationId}/{messageId}/{pageSize:\\d+}")
     public RestResult<Integer> positioningPageNumber(
             @PathVariable
             String conversationId,
@@ -164,7 +164,7 @@ public class AgentController {
             String messageId,
             @PathVariable
             int pageSize,
-            @RequestParam
+            @RequestBody
             BasicSourceOfTruthMetadata sourceOfTruthMetadata,
             @CurrentSecurityContext
             SecurityContext securityContext,

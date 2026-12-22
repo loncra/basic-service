@@ -90,7 +90,7 @@ public class McpClientRegistrationMiddleware implements MiddlewareBase {
         return next.apply(input);
     }
 
-    private  NoCloseMcpClientWrapper getNoCloseMcpClientWrapper(
+    private NoCloseMcpClientWrapper getNoCloseMcpClientWrapper(
             PluginInstallMetadata install,
             AgentConversationEntity workspace,
             AiMcpPackageEntity mcpPackage
@@ -128,7 +128,7 @@ public class McpClientRegistrationMiddleware implements MiddlewareBase {
         } else {
             return null;
         }
-
+        mcpClientWrapper.initialize().block();
         return new NoCloseMcpClientWrapper(
                 mcpClientWrapper,
                 mcpPackage

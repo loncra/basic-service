@@ -42,6 +42,7 @@ import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTrut
 import io.github.loncra.basic.service.ai.server.service.ModelSettingService;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
+import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
 import io.github.loncra.basic.service.commons.service.SnowflakeIdGenerateService;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.enumerate.basic.ExecuteStatus;
@@ -121,14 +122,18 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
     }
 
     protected AgentConversationEntity buildBasicConversation(
-            String principal,
+            AuditAuthenticationToken token,
             OwnershipEnum ownership,
             AgentConversationTypeEnum type
     ) {
         AgentConversationEntity entity = new AgentConversationEntity();
         entity.setId(snowflakeIdGenerateService.generateSnowflakeId());
         entity.setStatus(AgentChatStatusEnum.READY);
-        entity.setPrincipal(principal);
+        entity.setPrincipal(token.getName());
+        entity.setTenantId(token.getName());
+        if (ResourceSourceEnum.ENTERPRISE_SOURCE_VALUE.equals(token.getType())) {
+            entity.setTenantId(PrincipalDetailsConstants.getTenantId(token));
+        }
         entity.setOwnership(ownership);
         entity.setType(type);
         if (type.equals(AgentConversationTypeEnum.WORKSPACE_CONVERSATION)) {
@@ -158,6 +163,18 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
         return TreeUtils.buildGenericTree(result);
     }
 
+    @Override
+    public List<AgentConversationEntity> findWorkspaces(
+            AuditAuthenticationToken token,
+            String deviceIdentified
+    ) {
+        List<AgentConversationEntity> data = doFindConversations(token, deviceIdentified).stream()
+                .sorted(Comparator.comparing(AgentConversationEntity::getId).reversed())
+                .toList();
+        return data.stream()
+                .filter(s -> !AgentConversationTypeEnum.WORKSPACE_CONVERSATION.equals(s.getType())).toList();
+    }
+
     protected abstract List<AgentConversationEntity> doFindConversations(
             AuditAuthenticationToken token,
             String deviceIdentified
@@ -178,7 +195,7 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
 
         if (Objects.isNull(entity)) {
             AgentConversationEntity body = buildBasicConversation(
-                    token.getName(),
+                    token,
                     execution.getOwnership(),
                     AgentConversationTypeEnum.DEFAULT_WORKSPACE
             );
@@ -219,7 +236,7 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
 
         AgentConversationEntity entity;
         if (StringUtils.isEmpty(body.getId())) {
-            entity = buildBasicConversation(token.getName(),body.getOwnership(), body.getType());
+            entity = buildBasicConversation(token, body.getOwnership(), body.getType());
             entity.setName(body.getName());
             entity.getMetadata().putAll(body.getMetadata());
 
@@ -417,7 +434,7 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
 
         if (conversation.getType() != AgentConversationTypeEnum.WORKSPACE_CONVERSATION) {
             String parentId = conversation.getId();
-            conversation = buildBasicConversation(token.getName(), body.getSourceOfTruth().getOwnership(), AgentConversationTypeEnum.WORKSPACE_CONVERSATION);
+            conversation = buildBasicConversation(token, body.getSourceOfTruth().getOwnership(), AgentConversationTypeEnum.WORKSPACE_CONVERSATION);
             conversation.setParentId(parentId);
             conversation.setLastModel(modelMetadata);
             conversation.setLastChatType(body.getType());
