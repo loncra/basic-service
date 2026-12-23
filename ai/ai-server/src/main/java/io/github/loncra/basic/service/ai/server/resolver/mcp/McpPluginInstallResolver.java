@@ -23,40 +23,6 @@ public class McpPluginInstallResolver implements PluginInstallResolver {
 
     private final AiMcpPackageService aiMcpPackageService;
 
-    /*@Override
-    protected PluginPackageMetadata doGetPluginPackage(Long packageId) {
-        return aiMcpPackageService.get(packageId);
-    }
-
-    @Override
-    protected void doCloudInstall(
-            UserPluginInstallMetadata userInstall,
-            BasicAgentExecutionMetadata execution
-    ) {
-        McpUserPluginInstallSource metadata = CastUtils.convertValue(userInstall.getMetadata(), McpUserPluginInstallSource.class);
-        if (ApiKeyModeEnum.NONE.equals(metadata.getAuthMode())) {
-            userInstall.setStatus(PluginInstallStatusEnum.ACTIVATED);
-        } else if (ApiKeyModeEnum.MANUAL.equals(metadata.getAuthMode())) {
-            userInstall.setStatus(PluginInstallStatusEnum.PENDING);
-            AiMcpPackageEntity mcpEntity =  CastUtils.cast(getPluginPackage(userInstall.getPackageId()));
-            AbstractMcpClientTransportMetadata transport = mcpEntity.obtainMetadata()
-                    .obtainClientTransport(mcpEntity.obtainClientDefaultConfig(userInstall.getMetadata()));
-            aiMcpPackageService.createMcpClientWrapper(mcpEntity.getPackageKey(), transport)
-                    .ifPresent(mcp -> this.validMcpClientWrapper(mcp, userInstall, mcpEntity));
-        }
-
-        userInstall.setMetadata(CastUtils.convertValue(metadata, CastUtils.MAP_TYPE_REFERENCE));
-    }
-
-    @Override
-    protected void doWorkspaceInstall(
-            AgentConversationEntity workspaceEntity,
-            UserPluginInstallMetadata data,
-            BasicAgentExecutionMetadata execution
-    ) {
-        doCloudInstall(data, execution);
-    }*/
-
     @Override
     public PluginTypeEnum getType() {
         return PluginTypeEnum.MCP;

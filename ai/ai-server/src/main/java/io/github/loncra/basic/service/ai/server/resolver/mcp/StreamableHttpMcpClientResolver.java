@@ -49,7 +49,7 @@ public class StreamableHttpMcpClientResolver implements McpPackageResolver {
                 .openConnectionOnStartup(streamableHttp.isOpenConnectionOnStartup())
                 .resumableStreams(streamableHttp.isResumableStreams());
 
-        builder.httpRequestCustomizer((httpBuilder, method, uri, body, context) -> buildRequest(httpBuilder, streamableHttp));
+        builder.addHttpRequestCustomizer((httpBuilder, method, uri, body, context) -> buildRequest(httpBuilder, streamableHttp));
         HttpClientStreamableHttpTransport transport = builder.build();
         McpSyncClient client = McpClient.sync(transport)
                 .capabilities(McpSchema.ClientCapabilities.builder().build())

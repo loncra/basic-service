@@ -18,6 +18,7 @@ import lombok.Getter;
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public enum McpClientTypeEnum implements NameEnum {
 
+    @Deprecated
     SSE("sse", McpClientSseTransportMetadata.class ),
 
     STDIO("stdio", McpClientStdioTransportMetadata.class),

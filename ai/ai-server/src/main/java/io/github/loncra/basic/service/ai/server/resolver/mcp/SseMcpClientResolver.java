@@ -22,6 +22,7 @@ import java.net.http.HttpRequest;
 
 
 @Component
+@Deprecated
 public class SseMcpClientResolver implements McpPackageResolver {
 
     public static final String DEFAULT_ENDPOINT = "/mcp";

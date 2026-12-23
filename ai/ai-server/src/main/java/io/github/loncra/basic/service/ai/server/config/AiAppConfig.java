@@ -149,8 +149,7 @@ public class AiAppConfig {
                 .keepTokensRatio(compaction.getKeepTokensRatio())   // 默认 0.25
 
                 // ── 行为开关 ──
-                .flushBeforeCompact(compaction.isFlushBeforeCompact())    // 默认 true
-                .offloadBeforeCompact(compaction.isOffloadBeforeCompact());// 默认 true
+                .flushBeforeCompact(compaction.isFlushBeforeCompact());   // 默认 true
 
         // ── 摘要专用模型（字符串形式通过 ModelRegistry.resolve 解析）──
         if (compaction.getModelId() != null && !compaction.getModelId().isBlank()) {
@@ -254,9 +253,6 @@ public class AiAppConfig {
 
         /** 压缩前将事实抽取到长期记忆 */
         private boolean flushBeforeCompact = true;
-
-        /** 压缩前将原文写入 .log.jsonl */
-        private boolean offloadBeforeCompact = true;
 
         /**
          * 自定义摘要提示模板，必须含 {messages} 占位符。

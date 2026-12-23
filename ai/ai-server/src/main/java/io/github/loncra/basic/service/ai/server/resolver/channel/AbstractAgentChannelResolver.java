@@ -311,7 +311,6 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
                 .disableDefaultWorkspaceSkills()
                 .stateStore(getAgentStateStore(execution))
                 .compaction(aiAppConfig.toCompactionConfig())
-                .transcriptTenant(SourceOfTruthFilesystemFactory.TRANSCRIPTS_DIR)
                 .skillRepositories(getAgentSkillRepositories(execution))
                 .skillRepository(skillRepository)
                 .middlewares(middlewares);
@@ -481,8 +480,9 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
         result.setAssistantMessageId(execution.getAssistantMessage().getId());
         result.setUserMessageId(execution.getAssistantMessage().getParentId());
 
-        AgentExecuteMessageMetadata messageMetadata = CastUtils.of(body, AgentExecuteMessageMetadata.class);
+        AgentExecuteMessageMetadata messageMetadata = CastUtils.of(body.getSourceOfTruth(), AgentExecuteMessageMetadata.class);
         messageMetadata.setDeviceIdentified(execution.getDeviceIdentified());
+        messageMetadata.setAssistantMessageId(body.getAssistantMessageId());
         agentSseStreamPublishResolver.sendExecuteMessage(
                 messageMetadata,
                 false
