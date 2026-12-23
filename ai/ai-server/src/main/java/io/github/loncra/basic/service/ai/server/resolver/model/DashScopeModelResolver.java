@@ -8,6 +8,8 @@ import io.github.loncra.basic.service.ai.server.config.AiAppConfig;
 import io.github.loncra.basic.service.ai.server.resolver.ModelResolver;
 import io.github.loncra.framework.commons.CastUtils;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.xml.BeanDefinitionParserDelegate;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -19,6 +21,8 @@ import java.util.Objects;
 public class DashScopeModelResolver implements ModelResolver {
 
     public static final String MODEL_NAME = "dashScope";
+
+    public static final String MULTIMODAL_MODEL_PATTERNS_KEY = "multimodal-model-patterns";
 
     private final AiAppConfig aiAppConfig;
 
@@ -32,14 +36,16 @@ public class DashScopeModelResolver implements ModelResolver {
             ModelSettingMetadata modelSetting,
             Map<String, Object> options
     ) {
-        Model model;
+        Map<String, Object> config = aiAppConfig.getModelConfig().get(MODEL_NAME);
+        String apiKey = config.getOrDefault(BeanDefinitionParserDelegate.KEY_ATTRIBUTE, StringUtils.EMPTY).toString();
+
+        DashScopeChatModel.Builder builder;
         if (Objects.isNull(options)) {
-            model = DashScopeChatModel.builder()
-                    .apiKey(aiAppConfig.getKey().get(MODEL_NAME))
+            builder = DashScopeChatModel.builder()
+                    .apiKey(apiKey)
                     .enableSearch(false)
                     .enableThinking(false)
-                    .modelName(modelSetting.getModel())
-                    .build();
+                    .modelName(modelSetting.getModel());
         } else {
             Object defaults = modelSetting.getMetadata().getOrDefault(ModelSettingMetadata.MODEL_DEFAULT_OPTIONS_KEY, new LinkedHashMap<>());
 
@@ -48,15 +54,19 @@ public class DashScopeModelResolver implements ModelResolver {
                     options
             );
 
-            model = DashScopeChatModel.builder()
-                    .apiKey(aiAppConfig.getKey().get(MODEL_NAME))
+            builder = DashScopeChatModel.builder()
+                    .apiKey(apiKey)
                     .modelName(modelSetting.getModel())
-                    .enableSearch(true)
+                    //.enableSearch(true)
                     .enableThinking(Objects.nonNull(generateOptions.getThinkingBudget()))
-                    .defaultOptions(generateOptions)
-                    .build();
+                    .defaultOptions(generateOptions);
+        }
+        Object multimodalModelPatterns = config.get(MULTIMODAL_MODEL_PATTERNS_KEY);
+        if (Objects.nonNull(multimodalModelPatterns)) {
+            Map<String, Object> map = CastUtils.convertValue(multimodalModelPatterns, CastUtils.MAP_TYPE_REFERENCE);
+            builder.multimodalModelPatterns(map.values().stream().map(Object::toString).toList());
         }
 
-        return model;
+        return builder.build();
     }
 }

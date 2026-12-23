@@ -32,8 +32,8 @@ import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageCont
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageRoleEnum;
 import io.github.loncra.basic.service.ai.server.interceptor.AgentStreamEventInterceptor;
 import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
+import io.github.loncra.basic.service.ai.server.resolver.AgentConversationStore;
 import io.github.loncra.basic.service.ai.server.resolver.AgentEventResolver;
-import io.github.loncra.basic.service.ai.server.resolver.AgentRecordStore;
 import io.github.loncra.basic.service.ai.server.resolver.AgentSseStreamPublishResolver;
 import io.github.loncra.basic.service.ai.server.resolver.event.AbstractAgentEventResolver;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
@@ -209,14 +209,14 @@ public class AgentManager {
         metadata.setToken(token);
         metadata.setDeviceIdentified(deviceIdentified);
 
-        AgentRecordStore agentRecordStore = getChannelResolver(metadata.getChannel()).getAgentRecordStore(metadata);
+        AgentConversationStore agentConversationStore = getChannelResolver(metadata.getChannel()).getAgentRecordStore(metadata);
         AgentConversationEntity conversation = Objects.requireNonNull(
-                agentRecordStore.getConversation(conversationId),
+                agentConversationStore.getConversation(conversationId),
                 "找不到 ID 为 [" + conversationId + "] 的会话内容"
         );
         PrincipalDetailsConstants.equals(conversation, token);
 
-        return agentRecordStore.histories(
+        return agentConversationStore.histories(
                 request,
                 filter,
                 conversationId,
@@ -591,13 +591,13 @@ public class AgentManager {
         execution.setToken(token);
         execution.setDeviceIdentified(deviceIdentified);
 
-        AgentRecordStore agentRecordStore = getChannelResolver(execution.getChannel()).getAgentRecordStore(execution);
+        AgentConversationStore agentConversationStore = getChannelResolver(execution.getChannel()).getAgentRecordStore(execution);
 
-        AgentConversationEntity conversation = agentRecordStore.getConversation(metadata.getId());
+        AgentConversationEntity conversation = agentConversationStore.getConversation(metadata.getId());
         PrincipalDetailsConstants.equals(conversation, token);
 
-        agentRecordStore.deleteConversationFiles(conversation);
-        agentRecordStore.listConversations().stream()
+        agentConversationStore.deleteConversationFiles(conversation);
+        agentConversationStore.listConversations().stream()
                 .filter(item -> Strings.CS.equals(item.getParentId(), conversation.getId()))
                 .forEach(item -> deleteConversation(IdValueMetadata.of(item.getId(), metadata.getValue()), token, deviceIdentified));
 
@@ -645,23 +645,23 @@ public class AgentManager {
         SourceOfTruthMetadata execution = CastUtils.of(message, SourceOfTruthMetadata.class);
         execution.setToken(token);
 
-        AgentRecordStore agentRecordStore = channelResolver.getAgentRecordStore(execution);
+        AgentConversationStore agentConversationStore = channelResolver.getAgentRecordStore(execution);
 
-        AgentMessageEntity assistant = agentRecordStore.getMessage(message.getAssistantMessageId());
+        AgentMessageEntity assistant = agentConversationStore.getMessage(message.getAssistantMessageId());
         if (Objects.isNull(assistant)) {
             return null;
         }
 
         AgentMessageEntity userMessage = Objects.requireNonNull(
-                agentRecordStore.getMessage(assistant.getParentId()),
+                agentConversationStore.getMessage(assistant.getParentId()),
                 "找不到 ID 为 [" + assistant.getParentId() + "] 的用户消息记录"
         );
         AgentConversationEntity conversation = Objects.requireNonNull(
-                agentRecordStore.getConversation(assistant.getAgentConversationId()),
+                agentConversationStore.getConversation(assistant.getAgentConversationId()),
                 "找不到 ID 为 [" + assistant.getAgentConversationId() + "] 的会话内容"
         );
         AgentConversationEntity workspace = Objects.requireNonNull(
-                agentRecordStore.getConversation(conversation.getParentId()),
+                agentConversationStore.getConversation(conversation.getParentId()),
                 "找不到 ID 为 [" + conversation.getParentId() + "] 的工作空间内容"
         );
 

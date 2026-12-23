@@ -15,7 +15,7 @@ import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusE
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
 import io.github.loncra.basic.service.ai.server.interceptor.AgentStreamEventInterceptor;
 import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
-import io.github.loncra.basic.service.ai.server.resolver.AgentRecordStore;
+import io.github.loncra.basic.service.ai.server.resolver.AgentConversationStore;
 import io.github.loncra.basic.service.ai.server.service.ModelSettingService;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.enumerate.NameEnum;
@@ -49,7 +49,7 @@ public class GenerateConversationNameInterceptor implements AgentStreamEventInte
         }
         AgentExecutionMetadata executionMetadata = context.get(AgentExecutionMetadata.class);
         AgentChannelResolver agentChannelResolver = context.get(AgentChannelResolver.class);
-        AgentRecordStore records = agentChannelResolver.getAgentRecordStore(executionMetadata);
+        AgentConversationStore records = agentChannelResolver.getAgentRecordStore(executionMetadata);
 
         AgentConversationEntity conversation = records.getConversation(
                 assistant.getAgentConversationId()

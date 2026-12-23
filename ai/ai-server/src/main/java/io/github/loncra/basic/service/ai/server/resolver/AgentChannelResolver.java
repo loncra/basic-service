@@ -10,7 +10,6 @@ import io.github.loncra.basic.service.ai.server.domain.body.AgentResumeRequestBo
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
-import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
 import io.github.loncra.basic.service.auth.api.enumerate.TerminalTypeEnum;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 
@@ -59,5 +58,5 @@ public interface AgentChannelResolver {
 
     AgentStateStore getAgentStateStore(SourceOfTruthMetadata execution);
 
-    AgentRecordStore getAgentRecordStore(SourceOfTruthMetadata execution);
+    AgentConversationStore getAgentRecordStore(SourceOfTruthMetadata execution);
 }

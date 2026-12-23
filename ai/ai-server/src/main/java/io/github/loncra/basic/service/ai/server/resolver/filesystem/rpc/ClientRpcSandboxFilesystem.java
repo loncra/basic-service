@@ -281,9 +281,7 @@ public class ClientRpcSandboxFilesystem implements AbstractSandboxFilesystem {
         payload.put("operation", operation.getValue());
         payload.put("params", mapParams(params));
         payload.put("scope", scope.toPayload());
-        if (log.isDebugEnabled()) {
-            log.debug("send operation={} params={} scope={}", operation.getValue(), payload.get("params"), payload.get("scope"));
-        }
+
         UnicastMessageMetadata<Map<String, Object>> metadata = UnicastMessageMetadata.of(
                 deviceIdentified,
                 REQUEST_EVENT_NAME,

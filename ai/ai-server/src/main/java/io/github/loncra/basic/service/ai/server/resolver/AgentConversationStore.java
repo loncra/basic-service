@@ -12,7 +12,7 @@ import org.springframework.util.MultiValueMap;
 import java.util.Comparator;
 import java.util.List;
 
-public interface AgentRecordStore {
+public interface AgentConversationStore {
 
     void updateConversation(
             AgentConversationEntity conversation

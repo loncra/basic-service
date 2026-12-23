@@ -30,7 +30,7 @@ public class AiAppConfig {
 
     private BasicSnowflakeProperties snowflake = new BasicSnowflakeProperties("004");
 
-    private Map<String, String> key = new LinkedHashMap<>();
+    private Map<String, Map<String, Object>> modelConfig = new LinkedHashMap<>();
 
     private int defaultMaxClarifyRounds = 5;
 

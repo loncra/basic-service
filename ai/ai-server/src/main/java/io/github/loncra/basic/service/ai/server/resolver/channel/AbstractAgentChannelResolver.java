@@ -34,9 +34,9 @@ import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatTypeEnu
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageRoleEnum;
 import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
-import io.github.loncra.basic.service.ai.server.resolver.AgentRecordStore;
+import io.github.loncra.basic.service.ai.server.resolver.AgentConversationStore;
 import io.github.loncra.basic.service.ai.server.resolver.AgentSseStreamPublishResolver;
-import io.github.loncra.basic.service.ai.server.resolver.filesystem.FilesystemAgentRecordStore;
+import io.github.loncra.basic.service.ai.server.resolver.filesystem.FilesystemAgentConversationStore;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.FilesystemAgentStateStore;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
 import io.github.loncra.basic.service.ai.server.service.ModelSettingService;
@@ -417,7 +417,7 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
         execution.setToken(token);
         execution.setDeviceIdentified(deviceIdentified);
 
-        AgentRecordStore agentRecordStore = getAgentRecordStore(execution);
+        AgentConversationStore agentConversationStore = getAgentRecordStore(execution);
         AgentConversationEntity conversation;
 
         if (Objects.isNull(body.getAgentConversationId())) {
@@ -425,7 +425,7 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
             SystemException.isTrue(Objects.nonNull(conversation), "默认工作空间不存在，请先打开智能体页面完成初始化");
         } else {
             conversation = Objects.requireNonNull(
-                    agentRecordStore.getConversation(body.getAgentConversationId()),
+                    agentConversationStore.getConversation(body.getAgentConversationId()),
                 "找不到 ID 为 [" + body.getAgentConversationId() + "] 的会话内容"
             );
         }
@@ -442,14 +442,14 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
             conversation.setName(StringUtils.defaultIfEmpty(conversation.getName(), conversationConfig.getNewConversation()));
             conversation.setStatus(AgentChatStatusEnum.READY);
 
-            agentRecordStore.insertConversation(conversation);
+            agentConversationStore.insertConversation(conversation);
         }
 
         AgentMessageEntity userMessage = buildUserMessage(body, modelMetadata, conversation.getId(), token.getName());
 
         AgentMessageEntity assistantMessage = buildAssistantMessage(userMessage, conversation.getId());
-        agentRecordStore.saveMessage(userMessage);
-        agentRecordStore.saveMessage(assistantMessage);
+        agentConversationStore.saveMessage(userMessage);
+        agentConversationStore.saveMessage(assistantMessage);
 
         AgentExecuteMessageMetadata messageMetadata = CastUtils.of(execution, AgentExecuteMessageMetadata.class);
         messageMetadata.setAssistantMessageId(assistantMessage.getId());
@@ -496,7 +496,7 @@ public abstract class AbstractAgentChannelResolver implements AgentChannelResolv
     }
 
     @Override
-    public AgentRecordStore getAgentRecordStore(SourceOfTruthMetadata execution) {
-        return new FilesystemAgentRecordStore(openRecords(execution));
+    public AgentConversationStore getAgentRecordStore(SourceOfTruthMetadata execution) {
+        return new FilesystemAgentConversationStore(openRecords(execution));
     }
 }

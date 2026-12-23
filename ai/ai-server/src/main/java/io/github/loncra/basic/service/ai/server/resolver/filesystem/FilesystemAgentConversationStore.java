@@ -8,7 +8,7 @@ import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessage
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageRoleEnum;
-import io.github.loncra.basic.service.ai.server.resolver.AgentRecordStore;
+import io.github.loncra.basic.service.ai.server.resolver.AgentConversationStore;
 import io.github.loncra.framework.commons.id.metadata.IdValueMetadata;
 
 import java.util.Comparator;
@@ -16,11 +16,11 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
 
-public final class FilesystemAgentRecordStore implements AgentRecordStore {
+public final class FilesystemAgentConversationStore implements AgentConversationStore {
 
     private final AbstractFilesystem filesystem;
 
-    public FilesystemAgentRecordStore(AbstractFilesystem filesystem) {
+    public FilesystemAgentConversationStore(AbstractFilesystem filesystem) {
         this.filesystem = filesystem;
     }
 

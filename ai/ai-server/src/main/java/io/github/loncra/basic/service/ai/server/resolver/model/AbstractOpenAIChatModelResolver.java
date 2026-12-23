@@ -9,7 +9,9 @@ import io.github.loncra.basic.service.ai.server.config.AiAppConfig;
 import io.github.loncra.basic.service.ai.server.resolver.ModelResolver;
 import io.github.loncra.framework.commons.CastUtils;
 import lombok.Setter;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.xml.BeanDefinitionParserDelegate;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -36,10 +38,14 @@ public abstract class AbstractOpenAIChatModelResolver implements ModelResolver {
             ModelSettingMetadata modelSetting,
             Map<String, Object> options
     ) {
+        String apiKey = aiAppConfig.getModelConfig()
+                .get(getModelName())
+                .getOrDefault(BeanDefinitionParserDelegate.KEY_ATTRIBUTE, StringUtils.EMPTY).toString();
+
         Model model;
         if (Objects.isNull(options)) {
             model = OpenAIChatModel.builder()
-                    .apiKey(aiAppConfig.getKey().get(getModelName()))
+                    .apiKey(apiKey)
                     .modelName(modelSetting.getModel())
                     .baseUrl(getBaseUrl())
                     .formatter(new OpenAIChatFormatter())
@@ -54,7 +60,7 @@ public abstract class AbstractOpenAIChatModelResolver implements ModelResolver {
             );
 
             model = OpenAIChatModel.builder()
-                    .apiKey(aiAppConfig.getKey().get(getModelName()))
+                    .apiKey(apiKey)
                     .modelName(modelSetting.getModel())
                     .baseUrl(getBaseUrl())
                     .generateOptions(generateOptions)
