@@ -1,6 +1,6 @@
 package io.github.loncra.basic.service.ai.server.resolver.filesystem.rpc;
 
-import io.github.loncra.basic.service.ai.server.resolver.channel.AbstractAgentChannelResolver;
+import io.github.loncra.basic.service.ai.server.resolver.channel.AbstractAgentRuntimeResolver;
 import io.github.loncra.framework.commons.id.metadata.TypeIdNameMetadata;
 import org.springframework.core.env.AbstractEnvironment;
 
@@ -36,7 +36,7 @@ public sealed interface RpcFilesystemScope {
 
         @Override
         public Map<String, Object> toPayload() {
-            return Map.of(TypeIdNameMetadata.TYPE_FIELD_NAME, VIRTUAL_ROOT, AbstractAgentChannelResolver.WORKSPACE_KEY_METADATA_KEY, key);
+            return Map.of(TypeIdNameMetadata.TYPE_FIELD_NAME, VIRTUAL_ROOT, AbstractAgentRuntimeResolver.WORKSPACE_KEY_METADATA_KEY, key);
         }
     }
 }

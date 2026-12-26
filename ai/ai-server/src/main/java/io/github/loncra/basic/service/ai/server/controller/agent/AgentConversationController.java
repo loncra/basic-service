@@ -1,15 +1,11 @@
 package io.github.loncra.basic.service.ai.server.controller.agent;
 
-
 import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatRequestBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatResponseBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentResumeRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
-import io.github.loncra.basic.service.ai.server.service.agent.AgentManager;
-import io.github.loncra.basic.service.auth.api.enumerate.ResourceTypeEnum;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
+import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
+import io.github.loncra.basic.service.ai.server.service.agent.AgentConversationService;
 import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.HttpRequestParameterMapUtils;
@@ -23,109 +19,106 @@ import io.github.loncra.framework.spring.security.core.authentication.token.Audi
 import io.github.loncra.framework.spring.web.device.DeviceUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.security.core.annotation.CurrentSecurityContext;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
-import reactor.core.publisher.Flux;
 
 import java.util.List;
 
 @RestController
 @RequiredArgsConstructor
-@RequestMapping("agent")
+@RequestMapping("agent/conversation")
 @Plugin(
-        name = "智能体",
-        id = "agent",
+        name = "智能体对话管理",
+        id = "agent_conversation",
+        parent = "agent",
         authority = "isFullyAuthenticated()",
-        type = ResourceTypeEnum.RESOURCE_TOOL_TYPE,
         sources = {ResourceSourceEnum.CONSOLE_SOURCE_VALUE,ResourceSourceEnum.PERSONAL_SOURCE_VALUE, ResourceSourceEnum.ENTERPRISE_SOURCE_VALUE}
 )
-public class AgentController {
+public class AgentConversationController {
 
-    private final AgentManager agentManager;
+    private final AgentConversationService agentConversationService;
+
+    @PutMapping("{name}")
+    @OperationDataTrace("创建工作空间")
+    public RestResult<String> createWorkspace(
+            @PathVariable
+            String name,
+            @RequestBody
+            BasicSourceOfTruthMetadata sourceOfTruthMetadata,
+            @CurrentSecurityContext
+            SecurityContext securityContext,
+            @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
+            String deviceIdentified
+    ) {
+        AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
+        SourceOfTruthMetadata execute = CastUtils.of(sourceOfTruthMetadata, SourceOfTruthMetadata.class);
+        execute.setDeviceIdentified(deviceIdentified);
+        execute.setToken(token);
+        AgentConversationEntity entity = agentConversationService.createWorkspace(
+                execute,
+                name,
+                AgentConversationTypeEnum.CUSTOMIZE_WORKSPACE
+        );
+        return RestResult.ofSuccess("保存成功", entity.getId());
+    }
+
+    @PutMapping("/update/name/{name}")
+    @OperationDataTrace("更新对话名称")
+    public RestResult<AgentConversationEntity> updateName(
+            @PathVariable
+            String name,
+            @RequestBody
+            IdValueMetadata<String, BasicSourceOfTruthMetadata> sourceOfTruthMetadata,
+            @CurrentSecurityContext
+            SecurityContext securityContext,
+            @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
+            String deviceIdentified
+    ) {
+        AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
+        SourceOfTruthMetadata execute = CastUtils.of(sourceOfTruthMetadata, SourceOfTruthMetadata.class);
+        execute.setDeviceIdentified(deviceIdentified);
+        execute.setToken(token);
+        AgentConversationEntity entity = agentConversationService.updateName(
+                execute,
+                name,
+                sourceOfTruthMetadata.getId()
+        );
+        return RestResult.ofSuccess("修改成功", entity);
+    }
 
     @PostMapping
-    public AgentChatResponseBody chat(
-            @RequestBody
-            AgentChatRequestBody body,
-            @CurrentSecurityContext
-            SecurityContext securityContext,
-            @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
-            String deviceIdentified
-    ){
-
-        AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        return agentManager.chat(
-                body,
-                token,
-                deviceIdentified
-        );
-    }
-
-    @PutMapping
-    public AgentChatBasicResponseBody resume(
-            @RequestBody
-            AgentResumeRequestBody body,
+    public List<AgentConversationEntity> find(
             @CurrentSecurityContext
             SecurityContext securityContext,
             @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
             String deviceIdentified
     ) {
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        return agentManager.resume(
-                body,
+        return agentConversationService.find(
                 token,
                 deviceIdentified
         );
     }
 
-    @DeleteMapping("/{assistantMessageId}")
-    public RestResult<String> interrupt(
-            @PathVariable
-            String assistantMessageId,
+    @DeleteMapping
+    public RestResult<Void> delete(
             @RequestBody
-            BasicSourceOfTruthMetadata sourceOfTruthMetadata,
+            List<IdValueMetadata<String, BasicSourceOfTruthMetadata>> conversations,
             @CurrentSecurityContext
             SecurityContext securityContext,
             @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
             String deviceIdentified
     ) {
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        String sessionId = agentManager.interrupt(
-                assistantMessageId,
-                sourceOfTruthMetadata,
+        agentConversationService.delete(
+                conversations,
                 token,
                 deviceIdentified
         );
-        return RestResult.of("中断 [" + sessionId + "] 会话成功");
-    }
-
-    @PostMapping(value = "/stream/{assistantMessageId}", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public Flux<ServerSentEvent<String>> stream(
-            @PathVariable
-            String assistantMessageId,
-            @RequestBody
-            BasicSourceOfTruthMetadata sourceOfTruthMetadata,
-            @RequestParam(required = false, defaultValue = "true")
-            boolean loadHistory,
-            @CurrentSecurityContext
-            SecurityContext securityContext,
-            @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
-            String deviceIdentified
-    ) {
-        AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        return agentManager.stream(
-                assistantMessageId,
-                sourceOfTruthMetadata,
-                loadHistory,
-                token,
-                deviceIdentified
-        );
+        return RestResult.of("删除" + conversations.size() + "条记录成功");
     }
 
     @PostMapping("message/history/{conversationId}")
@@ -145,7 +138,7 @@ public class AgentController {
         MultiValueMap<String, Object> filter = new LinkedMultiValueMap<>();
         parameter.forEach(filter::addAll);
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        return agentManager.histories(
+        return agentConversationService.histories(
                 pageRequest,
                 filter,
                 sourceOfTruthMetadata,
@@ -173,7 +166,7 @@ public class AgentController {
     ) {
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
         return RestResult.ofSuccess(
-                agentManager.positioningMessagePageNumber(
+                agentConversationService.positioningMessagePageNumber(
                         sourceOfTruthMetadata,
                         conversationId,
                         messageId,
@@ -182,56 +175,5 @@ public class AgentController {
                         deviceIdentified
                 )
         );
-    }
-
-    @OperationDataTrace("保存工作空间或会话")
-    @PutMapping("conversation")
-    public RestResult<String> saveConversation(
-            @RequestBody
-            AgentConversationEntity body,
-            @CurrentSecurityContext
-            SecurityContext securityContext,
-            @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
-            String deviceIdentified
-    ) {
-        AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        String id = agentManager.saveConversation(
-                body,
-                token,
-                deviceIdentified
-        );
-        return RestResult.of("保存成功", HttpStatus.OK.value(), String.valueOf(HttpStatus.OK.value()), id);
-    }
-
-    @PostMapping("conversation")
-    public List<AgentConversationEntity> findConversations(
-            @CurrentSecurityContext
-            SecurityContext securityContext,
-            @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
-            String deviceIdentified
-    ) {
-        AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        return agentManager.findConversations(
-                token,
-                deviceIdentified
-        );
-    }
-
-    @DeleteMapping("conversation")
-    public RestResult<Void> deleteConversation(
-            @RequestBody
-            List<IdValueMetadata<String, BasicSourceOfTruthMetadata>> conversations,
-            @CurrentSecurityContext
-            SecurityContext securityContext,
-            @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
-            String deviceIdentified
-    ) {
-        AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        agentManager.deleteConversation(
-                conversations,
-                token,
-                deviceIdentified
-        );
-        return RestResult.of("删除" + conversations.size() + "条记录成功");
     }
 }

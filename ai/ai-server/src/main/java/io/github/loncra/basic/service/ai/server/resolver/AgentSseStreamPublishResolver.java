@@ -3,6 +3,7 @@ package io.github.loncra.basic.service.ai.server.resolver;
 import io.agentscope.core.agent.Agent;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
+import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractAssistantMessageContentMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecuteMessageMetadata;
@@ -27,9 +28,13 @@ public interface AgentSseStreamPublishResolver {
             String streamId
     );
 
-    Flux<ServerSentEvent<String>> open(AgentMessageEntity assistant,boolean loadHistory);
+    Flux<ServerSentEvent<String>> open(
+            AgentConversationEntity conversation,
+            AgentMessageEntity assistant,
+            boolean loadHistory
+    );
 
-    default List<ServerSentEvent<String>> getAgentMessageServerSentEvent(AgentMessageEntity assistant){
+    default List<ServerSentEvent<String>> getAgentMessageServerSentEvent(AgentMessageEntity assistant) {
         return assistant.obtainMessageContents()
                 .stream()
                 .map(AbstractAssistantMessageContentMetadata::toServerSentEvent)
@@ -40,7 +45,7 @@ public interface AgentSseStreamPublishResolver {
 
     boolean isCompleted(String conversationId);
 
-    void interrupt(AgentMessageEntity assistant);
+    void interrupt(AgentConversationEntity conversation);
 
     Object listenerInterrupt(
             Agent agent,
@@ -56,12 +61,18 @@ public interface AgentSseStreamPublishResolver {
 
     boolean isStreamBeforeInterrupt(RuntimeContext ctx);
 
-    default void publishStreamStart(String channelKey, String assistantMessageKey) {
+    default void publishStreamStart(
+            String channelKey,
+            String assistantMessageKey
+    ) {
         CustomizeMetadata metadata = new CustomizeMetadata();
         metadata.setId(assistantMessageKey);
         metadata.setEventType(AgentMessageContentTypeEnum.STREAM_START);
         publish(channelKey, metadata);
     }
 
-    void sendExecuteMessage(AgentExecuteMessageMetadata metadata, boolean transactionSynchronization);
+    void sendExecuteMessage(
+            AgentExecuteMessageMetadata metadata,
+            boolean transactionSynchronization
+    );
 }

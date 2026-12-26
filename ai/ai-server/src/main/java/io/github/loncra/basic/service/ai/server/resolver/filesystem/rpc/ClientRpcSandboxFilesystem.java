@@ -2,13 +2,17 @@ package io.github.loncra.basic.service.ai.server.resolver.filesystem.rpc;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import io.agentscope.core.agent.RuntimeContext;
+import io.agentscope.core.journal.AtomicJournalStorage;
 import io.agentscope.harness.agent.filesystem.model.*;
 import io.agentscope.harness.agent.filesystem.sandbox.AbstractSandboxFilesystem;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.RpcFilesystemOperationEnum;
 import io.github.loncra.basic.service.message.api.service.SocketServiceClient;
+import io.github.loncra.basic.service.resource.api.enumerate.AttachmentTypeEnum;
+import io.github.loncra.basic.service.resource.api.service.AttachmentServiceClient;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.RestResult;
 import io.github.loncra.framework.commons.TimeProperties;
+import io.github.loncra.framework.commons.minio.FileObject;
 import io.github.loncra.framework.socketio.api.metadata.UnicastMessageMetadata;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -22,11 +26,17 @@ public class ClientRpcSandboxFilesystem implements AbstractSandboxFilesystem {
 
     private static final String REQUEST_EVENT_NAME = "agent_filesystem_request";
 
+    private static final String ACK_MODE_INLINE = "inline";
+
+    private static final String ACK_MODE_OBJECT = "object";
+
     private static final int REQUEST_TIMEOUT_SECONDS = 60;
 
     private static final List<String> PATH_PARAM_FIELDS = List.of("path", "fromPath", "toPath");
 
     private final SocketServiceClient socketServiceClient;
+
+    private final AttachmentServiceClient attachmentServiceClient;
 
     private final String deviceIdentified;
 
@@ -34,10 +44,12 @@ public class ClientRpcSandboxFilesystem implements AbstractSandboxFilesystem {
 
     public ClientRpcSandboxFilesystem(
             SocketServiceClient socketServiceClient,
+            AttachmentServiceClient attachmentServiceClient,
             String deviceIdentified,
             RpcFilesystemScope scope
     ) {
         this.socketServiceClient = socketServiceClient;
+        this.attachmentServiceClient = attachmentServiceClient;
         this.deviceIdentified = deviceIdentified;
         this.scope = scope;
     }
@@ -51,6 +63,9 @@ public class ClientRpcSandboxFilesystem implements AbstractSandboxFilesystem {
 
     private Map<String, Object> mapParams(Map<String, Object> params) {
         Map<String, Object> mapped = new LinkedHashMap<>(params);
+        if (params.containsKey("key") || params.containsKey("keys") || params.containsKey("prefix") || params.containsKey("expectedVersion")) {
+            return mapped;
+        }
         for (String field : PATH_PARAM_FIELDS) {
             Object value = mapped.get(field);
             if (value instanceof String path) {
@@ -63,6 +78,18 @@ public class ClientRpcSandboxFilesystem implements AbstractSandboxFilesystem {
     @Override
     public String id() {
         return "client-" + deviceIdentified;
+    }
+
+    @Override
+    public AtomicJournalStorage journalStorage(RuntimeContext context) {
+        return new ClientRpcJournalStorage(this);
+    }
+
+    RestResult<Object> invoke(
+            RpcFilesystemOperationEnum operation,
+            Map<String, Object> params
+    ) {
+        return call(operation, params);
     }
 
     @Override
@@ -278,6 +305,7 @@ public class ClientRpcSandboxFilesystem implements AbstractSandboxFilesystem {
             return RestResult.of("当前会话没有绑定客户端设备，无法执行文件系统操作", 500, "500");
         }
         Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("requestId", UUID.randomUUID().toString());
         payload.put("operation", operation.getValue());
         payload.put("params", mapParams(params));
         payload.put("scope", scope.toPayload());
@@ -299,18 +327,70 @@ public class ClientRpcSandboxFilesystem implements AbstractSandboxFilesystem {
             if (Objects.isNull(value)) {
                 return RestResult.of("客户端 [" + deviceIdentified + "] 响应超时", 500, "500");
             }
-            RestResult<Object> response = CastUtils.convertValue(
-                    value, new TypeReference<>() {
-                    }
-            );
-            if (Objects.isNull(response)) {
-                return RestResult.of("客户端 [" + deviceIdentified + "] 返回内容为空", 500, "500");
-            }
-            return response;
+            return resolveAck(value);
         } catch (Exception exception) {
             log.warn("客户端文件系统请求失败, deviceIdentified={}, operation={}", deviceIdentified, operation.getValue(), exception);
             return RestResult.of("客户端文件系统请求失败: " + exception.getMessage(), 500, "500");
         }
+    }
+
+    private RestResult<Object> resolveAck(Object value) {
+        Map<String, Object> envelope = map(value);
+        String mode = Objects.toString(envelope.get("mode"), "");
+        Object data = envelope.get("data");
+        if (ACK_MODE_INLINE.equals(mode)) {
+            return toRestResult(data);
+        }
+        if (ACK_MODE_OBJECT.equals(mode)) {
+            return readObjectResult(data);
+        }
+        return RestResult.of("客户端 [" + deviceIdentified + "] ACK mode 无效", 500, "500");
+    }
+
+    private RestResult<Object> readObjectResult(Object data) {
+        Map<String, Object> written = map(data);
+        String objectName = Objects.toString(written.get("objectName"), "");
+        if (StringUtils.isBlank(objectName)) {
+            return RestResult.of("客户端 [" + deviceIdentified + "] 返回的对象结果无效", 500, "500");
+        }
+        String bucketOrType = StringUtils.defaultIfBlank(
+                Objects.toString(written.get("bucketName"), ""),
+                AttachmentTypeEnum.TEMP.getValue()
+        );
+        try {
+            byte[] bytes = attachmentServiceClient.getAttachmentFile(bucketOrType, objectName, true);
+            if (bytes == null || bytes.length == 0) {
+                return RestResult.of("客户端 [" + deviceIdentified + "] 大结果对象不存在", 500, "500");
+            }
+            RestResult<Object> response = CastUtils.getObjectMapper().readValue(bytes, new TypeReference<>() {
+            });
+            deleteTempObject(bucketOrType, objectName);
+            return toRestResult(response);
+        } catch (Exception exception) {
+            log.warn("读取客户端大结果对象失败, deviceIdentified={}, objectName={}", deviceIdentified, objectName, exception);
+            return RestResult.of("读取客户端大结果对象失败: " + exception.getMessage(), 500, "500");
+        }
+    }
+
+    private void deleteTempObject(String bucketOrType, String objectName) {
+        try {
+            attachmentServiceClient.deleteAttachment(
+                    List.of(FileObject.of(bucketOrType, objectName)),
+                    Map.of(),
+                    false
+            );
+        } catch (Exception exception) {
+            log.warn("删除客户端大结果临时对象失败, objectName={}", objectName, exception);
+        }
+    }
+
+    private static RestResult<Object> toRestResult(Object data) {
+        RestResult<Object> response = CastUtils.convertValue(data, new TypeReference<>() {
+        });
+        if (Objects.isNull(response)) {
+            return RestResult.of("客户端返回内容为空", 500, "500");
+        }
+        return response;
     }
 
     private static Map<String, Object> map(Object value) {

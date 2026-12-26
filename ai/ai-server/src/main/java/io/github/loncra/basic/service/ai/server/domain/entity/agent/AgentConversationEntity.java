@@ -8,7 +8,7 @@ import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatTypeEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
-import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
+import io.github.loncra.basic.service.ai.server.resolver.AgentRuntimeResolver;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.framework.commons.enumerate.ValueEnum;
 import io.github.loncra.framework.commons.enumerate.basic.ExecuteStatus;
@@ -109,7 +109,7 @@ public class AgentConversationEntity extends StringIdEntity implements TenantEnt
 
     public IdNameValueMetadata<String, ExecutionChannelEnum> toIdNameValueMetadata(){
         String kind = getMetadata()
-                .getOrDefault(AgentChannelResolver.WORKSPACE_KIND_METADATA_KEY, StringUtils.EMPTY)
+                .getOrDefault(AgentRuntimeResolver.WORKSPACE_KIND_METADATA_KEY, StringUtils.EMPTY)
                 .toString();
         ExecutionChannelEnum channel = ValueEnum.ofEnum(ExecutionChannelEnum.class, kind);
 

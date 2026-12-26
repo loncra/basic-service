@@ -27,7 +27,10 @@ import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecu
 import io.github.loncra.basic.service.ai.server.domain.metadata.clarify.McpClarifyToolPolicyMetadata;
 import io.github.loncra.basic.service.ai.server.service.agent.UserPluginInstallManager;
 import io.github.loncra.basic.service.ai.server.service.hub.AiMcpPackageService;
+import io.github.loncra.basic.service.ai.server.tool.ClarifyModeManager;
 import io.github.loncra.framework.commons.CastUtils;
+import io.github.loncra.framework.commons.id.metadata.IdValueMetadata;
+import io.github.loncra.framework.commons.id.metadata.TypeIdNameMetadata;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
@@ -36,7 +39,6 @@ import org.springframework.ui.freemarker.FreeMarkerTemplateUtils;
 import reactor.core.publisher.Flux;
 
 import javax.annotation.Nullable;
-import java.text.MessageFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -52,6 +54,8 @@ public class McpClientRegistrationMiddleware implements MiddlewareBase {
     private final AiMcpPackageService aiMcpPackageService;
 
     private final UserPluginInstallManager userPluginInstallManager;
+
+    private final ClarifyModeManager clarifyModeManager;
 
     private final SkillConfig skillConfig;
 
@@ -168,12 +172,30 @@ public class McpClientRegistrationMiddleware implements MiddlewareBase {
                     .mcpClient(delegate)
                     .group(noClose.getName())
                     .apply();
+            if (CollectionUtils.isNotEmpty(noClose.getMetadata().obtainMetadata().getClarifyPolicies()) && !alreadyRegistered(toolkit, ClarifyModeManager.GROUP_NAME)) {
+                enableClarifyMode(toolkit);
+            }
             return;
         }
 
         toolkit.registration()
                 .mcpClient(mcpClientWrapper)
                 .apply();
+    }
+
+    private void enableClarifyMode(Toolkit toolkit) {
+
+        IdValueMetadata<String, String> group = clarifyModeManager.getGroup();
+        if (Objects.nonNull(group)) {
+            toolkit.createToolGroup(group.getId(), group.getValue(), false);
+            toolkit.registration()
+                    .tool(clarifyModeManager)
+                    .group(group.getId())
+                    .apply();
+        } else {
+            toolkit.registerTool(clarifyModeManager);
+        }
+
     }
 
     private boolean alreadyRegistered(Toolkit toolkit, String mcpName) {
@@ -186,6 +208,9 @@ public class McpClientRegistrationMiddleware implements MiddlewareBase {
 
     private String getDescription(NoCloseMcpClientWrapper wrapper) {
         try {
+
+            Configuration configuration = new Configuration(Configuration.DEFAULT_INCOMPATIBLE_IMPROVEMENTS);
+
             McpSkillGenerateMetadata model = CastUtils.of(wrapper.getMetadata(), McpSkillGenerateMetadata.class);
             model.setId(wrapper.getName());
             model.setCreationTime(model.getCreationTime());
@@ -205,11 +230,19 @@ public class McpClientRegistrationMiddleware implements MiddlewareBase {
                     String toolNames = enabledPolicies.stream()
                             .map(McpClarifyToolPolicyMetadata::getToolName)
                             .collect(Collectors.joining(CastUtils.COMMA));
-                    model.setClarification(MessageFormat.format(skillConfig.getClarification(), toolNames));
+                    Template template = new Template(
+                            ClarifyModeManager.class.getName(),
+                            skillConfig.getClarification(),
+                            configuration
+                    );
+                    Map<String, Object> var = Map.of(
+                            TypeIdNameMetadata.NAME_FIELD_NAME, toolNames,
+                            TypeIdNameMetadata.TYPE_FIELD_NAME ,clarifyModeManager.getGroup()
+                    );
+                    model.setClarification(FreeMarkerTemplateUtils.processTemplateIntoString(template, var));
                 }
             }
 
-            Configuration configuration = new Configuration(Configuration.DEFAULT_INCOMPATIBLE_IMPROVEMENTS);
             configuration.setSharedVariable(CastUtils.getObjectMapper().getClass().getSimpleName(), CastUtils.getObjectMapper());
             Template template = new Template(
                     wrapper.getName(),

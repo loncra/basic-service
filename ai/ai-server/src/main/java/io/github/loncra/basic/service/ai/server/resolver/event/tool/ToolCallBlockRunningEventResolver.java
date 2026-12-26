@@ -1,10 +1,9 @@
 package io.github.loncra.basic.service.ai.server.resolver.event.tool;
 
-import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.event.ToolCallStartEvent;
 import io.github.loncra.basic.service.ai.api.enumerate.AgentBlockStatusEnum;
-import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.ToolCallBlockContentMetadata;
 import io.github.loncra.basic.service.ai.server.resolver.event.AbstractAgentEventResolver;
 import io.github.loncra.framework.commons.CastUtils;
@@ -19,10 +18,9 @@ public class ToolCallBlockRunningEventResolver extends AbstractAgentEventResolve
     @Override
     public boolean postPublish(
             ToolCallBlockContentMetadata content,
-            AgentMessageEntity assistant,
-            RuntimeContext context
+            AgentExecutionMetadata execution
     ) {
-        assistant.updateContent(content);
+        execution.getAssistantMessage().updateContent(content);
         return false;
     }
 
@@ -34,7 +32,7 @@ public class ToolCallBlockRunningEventResolver extends AbstractAgentEventResolve
     @Override
     protected List<ToolCallBlockContentMetadata> createPublishPatchContent(
             AgentEvent event,
-            RuntimeContext context
+            AgentExecutionMetadata execution
     ) {
         ToolCallStartEvent startEvent = CastUtils.cast(event);
         ToolCallBlockContentMetadata toolCallContent = new ToolCallBlockContentMetadata();

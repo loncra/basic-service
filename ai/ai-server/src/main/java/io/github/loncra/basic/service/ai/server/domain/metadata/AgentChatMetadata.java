@@ -9,7 +9,6 @@ import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatTypeEnu
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
 import io.github.loncra.basic.service.commons.domain.metadata.chat.TextMessageMetadata;
 import io.github.loncra.framework.commons.CastUtils;
-import io.github.loncra.framework.commons.UrlUtils;
 import io.github.loncra.framework.commons.enumerate.ValueEnum;
 import io.github.loncra.framework.commons.exception.SystemException;
 import io.github.loncra.framework.commons.id.IdEntity;
@@ -45,7 +44,7 @@ public class AgentChatMetadata implements Serializable {
     /**
      * 会话 id
      */
-    private String agentConversationId;
+    private String conversationId;
 
     /**
      * 应答类型:10.ask,20.plan,30.agent
@@ -145,9 +144,9 @@ public class AgentChatMetadata implements Serializable {
         return result;
     }
 
-    public String obtainContentJsonString() {
+    /*public String obtainContentJsonString() {
         return StringUtils.defaultIfEmpty(contentJson, UrlUtils.HTTP_PATH_VARIABLE_START + UrlUtils.HTTP_PATH_VARIABLE_END);
-    }
+    }*/
 
     public void updateContent(AbstractAssistantMessageContentMetadata item) {
         Optional<Map<String, Object>> optional = getContent().stream()
@@ -215,9 +214,9 @@ public class AgentChatMetadata implements Serializable {
         metadataJson = SystemException.convertSupplier(() -> CastUtils.getObjectMapper().writeValueAsString(metadata));
     }
 
-    public String obtainMetadataJsonString() {
+    /*public String obtainMetadataJsonString() {
         return StringUtils.defaultIfEmpty(metadataJson, UrlUtils.HTTP_PATH_VARIABLE_START + UrlUtils.HTTP_PATH_VARIABLE_END);
-    }
+    }*/
 
     public List<ConfirmResult> obtainUserConfirmResultMetadataThenRemove() {
         List<ConfirmResult> result = CastUtils.convertValue(metadata.get(USER_CONFIRM_RESULT_KEY), new TypeReference<>() { });

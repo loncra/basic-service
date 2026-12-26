@@ -1,10 +1,9 @@
 package io.github.loncra.basic.service.ai.server.resolver.event;
 
-import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
-import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractAssistantMessageContentMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractBlockDeltaContentMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.exception.SystemException;
@@ -19,7 +18,7 @@ public abstract class AbstractBlockDeltaContentResolver extends AbstractAgentEve
     @Override
     protected List<AbstractBlockDeltaContentMetadata> createPublishPatchContent(
             AgentEvent event,
-            RuntimeContext context
+            AgentExecutionMetadata execution
     ) {
 
         SystemException.isTrue(AbstractBlockDeltaContentMetadata.class.isAssignableFrom(getDeltaType().getTargetClass()), getDeltaType().getTargetClass() + "未实现 BlockRunningContentMetadata 元数据");
@@ -40,11 +39,11 @@ public abstract class AbstractBlockDeltaContentResolver extends AbstractAgentEve
     @Override
     public boolean postPublish(
             AbstractBlockDeltaContentMetadata content,
-            AgentMessageEntity assistant,
-            RuntimeContext context
+            AgentExecutionMetadata execution
     ) {
         String id = getBlockId(content.getEventSource());
-        AbstractBlockDeltaContentMetadata metadata = assistant.obtainBlock(id, getDeltaType());
+        AbstractBlockDeltaContentMetadata metadata = execution.getAssistantMessage()
+                .obtainBlock(id, getDeltaType());
         if (Objects.isNull(metadata)) {
             return false;
         }
@@ -52,7 +51,8 @@ public abstract class AbstractBlockDeltaContentResolver extends AbstractAgentEve
         String delta = StringUtils.defaultIfEmpty(content.getValue(), StringUtils.EMPTY);
 
         metadata.setValue(current + delta);
-        assistant.updateContent(metadata);
+        execution.getAssistantMessage()
+                .updateContent(metadata);
 
         return false;
     }

@@ -1,10 +1,9 @@
 package io.github.loncra.basic.service.ai.server.resolver.event.tool;
 
-import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.event.RequireUserConfirmEvent;
 import io.agentscope.core.message.ToolUseBlock;
-import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.ToolCallBlockContentMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
 import io.github.loncra.basic.service.ai.server.resolver.event.AbstractAgentEventResolver;
@@ -20,7 +19,7 @@ public class RequestUserConfirmEventResolver extends AbstractAgentEventResolver<
     @Override
     protected List<ToolCallBlockContentMetadata> createPublishPatchContent(
             AgentEvent event,
-            RuntimeContext context
+            AgentExecutionMetadata execution
     ) {
 
         RequireUserConfirmEvent confirmEvent = CastUtils.cast(event);
@@ -39,12 +38,13 @@ public class RequestUserConfirmEventResolver extends AbstractAgentEventResolver<
     @Override
     public boolean postPublish(
             ToolCallBlockContentMetadata content,
-            AgentMessageEntity assistant,
-            RuntimeContext context
+            AgentExecutionMetadata execution
     ) {
-        ToolCallBlockContentMetadata toolCallMetadata = assistant.obtainBlock(content.getId(), AgentMessageContentTypeEnum.TOOL_CALL);
+        ToolCallBlockContentMetadata toolCallMetadata = execution.getAssistantMessage()
+                .obtainBlock(content.getId(), AgentMessageContentTypeEnum.TOOL_CALL);
         toolCallMetadata.setHitlStatus(content.getHitlStatus());
-        assistant.updateContent(toolCallMetadata);
+        execution.getAssistantMessage()
+                .updateContent(toolCallMetadata);
         return false;
     }
 

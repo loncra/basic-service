@@ -1,10 +1,9 @@
 package io.github.loncra.basic.service.ai.server.resolver.event;
 
-import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.event.ModelCallStartEvent;
-import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractAssistantMessageContentMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.CustomizeMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
 import io.github.loncra.basic.service.ai.server.resolver.AgentEventResolver;
@@ -27,17 +26,16 @@ public class ModelCallStartEventResolver implements AgentEventResolver {
 
     @Override
     public List<AbstractAssistantMessageContentMetadata> process(
-            AgentMessageEntity assistant,
-            AgentEvent event,
-            RuntimeContext context
+            AgentExecutionMetadata execution,
+            AgentEvent event
     ) {
         ModelCallStartEvent modelCallStartEvent = CastUtils.cast(event);
         Instant creationTime = Instant.parse(modelCallStartEvent.getCreatedAt());
-        assistant.setModelCallStartTimeMetadata(creationTime);
+        execution.getAssistantMessage().setModelCallStartTimeMetadata(creationTime);
 
         CustomizeMetadata metadata = new CustomizeMetadata();
         metadata.setEventType(AgentMessageContentTypeEnum.MODEL_CALL_START);
-        metadata.setAssistantMessageId(assistant.getId());
+        metadata.setAssistantMessageId(execution.getAssistantMessage().getId());
         metadata.setId(modelCallStartEvent.getId());
         metadata.getMetadata().put(NumberIdEntity.CREATION_TIME_FIELD_NAME, creationTime);
 

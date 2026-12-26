@@ -1,12 +1,9 @@
 package io.github.loncra.basic.service.ai.server.interceptor.support;
 
 import io.agentscope.core.ReActAgent;
-import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.model.Model;
 import io.github.loncra.basic.service.ai.server.config.ConversationConfig;
-import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
-import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractAssistantMessageContentMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.AgentTokenUsageMetadata;
@@ -14,9 +11,8 @@ import io.github.loncra.basic.service.ai.server.domain.metadata.content.Customiz
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
 import io.github.loncra.basic.service.ai.server.interceptor.AgentStreamEventInterceptor;
-import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
-import io.github.loncra.basic.service.ai.server.resolver.AgentConversationStore;
 import io.github.loncra.basic.service.ai.server.service.ModelSettingService;
+import io.github.loncra.basic.service.ai.server.service.agent.AgentConversationService;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.enumerate.NameEnum;
 import io.github.loncra.framework.commons.enumerate.basic.ExecuteStatus;
@@ -38,75 +34,66 @@ public class GenerateConversationNameInterceptor implements AgentStreamEventInte
 
     private final ConversationConfig conversationConfig;
 
+    private final AgentConversationService agentConversationService;
+
     @Override
     public List<AbstractAssistantMessageContentMetadata> postEventsStream(
-            AgentMessageEntity assistant,
-            RuntimeContext context
+            AgentExecutionMetadata execution
     ) {
-        if (AgentChatStatusEnum.STOPPED.equals(assistant.getStatus())) {
-            log.info("话题 {} 用户已手动停止, 跳过本次生成名称流程", assistant.getAgentConversationId());
-            return List.of();
-        }
-        AgentExecutionMetadata executionMetadata = context.get(AgentExecutionMetadata.class);
-        AgentChannelResolver agentChannelResolver = context.get(AgentChannelResolver.class);
-        AgentConversationStore records = agentChannelResolver.getAgentRecordStore(executionMetadata);
 
-        AgentConversationEntity conversation = records.getConversation(
-                assistant.getAgentConversationId()
-        );
-        if (Objects.isNull(conversation) || !ExecuteStatus.PENDING_STATUS.contains(conversation.getGenerateNameStatus())) {
-            log.info("话题 {} 正在生成名称, 跳过本次生成名称流程", assistant.getAgentConversationId());
+        if (AgentChatStatusEnum.STOPPED.equals(execution.getConversation().getStatus())) {
+            log.info("话题 {} 用户已手动停止, 跳过本次生成名称流程", execution.getConversation().getId());
             return List.of();
         }
 
-        records.updateConversationGenerateNameStatus(
-                conversation.getId(),
-                ExecuteStatus.Processing
-        );
+        if (!ExecuteStatus.PENDING_STATUS.contains(execution.getConversation().getGenerateNameStatus())) {
+            log.info("话题 {} 正在生成名称, 跳过本次生成名称流程", execution.getConversation().getId());
+            return List.of();
+        }
+        execution.getConversation().setGenerateNameStatus(ExecuteStatus.Processing);
+        agentConversationService.save(execution.getConversation(), execution);
 
-        AgentMessageEntity userMessage = records.getMessage(
-                assistant.getParentId()
-        );
-        Model model = modelSettingService.getModel(assistant.getModel(), null);
+        Model model = modelSettingService.getModel(execution.getAssistantMessage().getModel(), null);
 
         ReActAgent.Builder builder = ReActAgent.builder()
                 .name(GenerateConversationNameInterceptor.class.getSimpleName())
                 .model(model);
         try (ReActAgent agent = builder.build()) {
 
-            String message = MessageFormat.format(conversationConfig.getGeneratePrompt(), userMessage.obtainUserText(), assistant.obtainAssistantAnswerText());
-            Msg msg = agent.call(message, context).block(conversationConfig.getGenerateTimeout().toDuration());
+            String message = MessageFormat.format(
+                    conversationConfig.getGeneratePrompt(),
+                    execution.getUserMessage().obtainUserText(),
+                    execution.getAssistantMessage().obtainAssistantAnswerText()
+            );
+            Msg msg = agent.call(message, execution.toRuntimeContext()).block(conversationConfig.getGenerateTimeout().toDuration());
             if (Objects.isNull(msg)) {
                 return List.of();
             }
 
             AgentTokenUsageMetadata usage = CastUtils.of(msg.getChatUsage(), AgentTokenUsageMetadata.class);
             usage.setUsageType(AgentMessageContentTypeEnum.GENERATE_CONVERSATION_NAME);
-            usage.setId(conversation.getId());
-            usage.setAssistantMessageId(assistant.getId());
+            usage.setId(execution.getConversation().getId());
+            usage.setAssistantMessageId(execution.getAssistantMessage().getId());
 
-            assistant.saveAgentTokenUsageMetadata(usage);
+            execution.getAssistantMessage().saveAgentTokenUsageMetadata(usage);
+            agentConversationService.getAgentTranscriptMessageService().save(execution, execution.getAssistantMessage());
 
-            records.updateAssistantMetadata(
-                    assistant
-            );
-
-            conversation.setName(StringUtils.defaultIfEmpty(msg.getTextContent(), conversation.getName()));
-            conversation.setGenerateNameStatus(ExecuteStatus.Success);
+            execution.getConversation().setName(StringUtils.defaultIfEmpty(msg.getTextContent(), execution.getConversation().getName()));
+            execution.getConversation().setGenerateNameStatus(ExecuteStatus.Success);
 
             CustomizeMetadata content = new CustomizeMetadata();
             content.setEventType(AgentMessageContentTypeEnum.GENERATE_CONVERSATION_NAME);
-            content.setId(conversation.getId());
-            content.getMetadata().put(NameEnum.FIELD_NAME, conversation.getName());
-            content.setAssistantMessageId(assistant.getId());
+            content.setId(execution.getConversation().getId());
+            content.getMetadata().put(NameEnum.FIELD_NAME, execution.getConversation().getName());
+            content.setAssistantMessageId(execution.getAssistantMessage().getId());
 
             return List.of(content, usage);
         } catch (Exception e) {
-            log.error("会话 [{}] 生成名称失败", assistant.getAgentConversationId(), e);
-            conversation.setGenerateNameStatus(ExecuteStatus.Failure);
+            log.error("会话 [{}] 生成名称失败", execution.getConversation().getId(), e);
+            execution.getConversation().setGenerateNameStatus(ExecuteStatus.Failure);
             return List.of();
         } finally {
-            records.updateGenerateName(conversation);
+            agentConversationService.save(execution.getConversation(), execution);
         }
     }
 }

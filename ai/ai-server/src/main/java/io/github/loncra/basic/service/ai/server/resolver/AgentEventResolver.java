@@ -1,9 +1,8 @@
 package io.github.loncra.basic.service.ai.server.resolver;
 
-import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
-import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractAssistantMessageContentMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 
 import java.util.List;
 
@@ -14,5 +13,5 @@ public interface AgentEventResolver {
 
     boolean isSupport(AgentEvent event);
 
-    List<AbstractAssistantMessageContentMetadata> process(AgentMessageEntity assistant, AgentEvent event, RuntimeContext context);
+    List<AbstractAssistantMessageContentMetadata> process(AgentExecutionMetadata execution, AgentEvent event);
 }

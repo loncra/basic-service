@@ -2,12 +2,9 @@ package io.github.loncra.basic.service.ai.server.consumer;
 
 import com.rabbitmq.client.Channel;
 import io.github.loncra.basic.service.ai.api.constants.AiConstants;
-import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecuteMessageMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
-import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusEnum;
-import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageRoleEnum;
-import io.github.loncra.basic.service.ai.server.service.agent.AgentManager;
+import io.github.loncra.basic.service.ai.server.service.agent.AgentRuntimeService;
 import io.github.loncra.basic.service.commons.constants.SystemConstants;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
@@ -31,7 +28,7 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class AgentConsumer {
 
-    private final AgentManager agentManager;
+    private final AgentRuntimeService agentRuntimeService;
 
     @RabbitListener(
             bindings = @QueueBinding(
@@ -61,11 +58,11 @@ public class AgentConsumer {
             channel.basicNack(tag, false, false);
             return;
         }
-        AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
 
         AgentExecutionMetadata execution;
         try {
-            execution = agentManager.getAgentExecutionMetadata(executeMessage, token);
+            AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
+            execution = agentRuntimeService.getAgentExecutionMetadata(executeMessage, token);
         }
         catch (Exception e) {
             log.info("执行引用 [{}] 组装执行内容失败，跳过执行: {}", executeMessage.getAssistantMessageId(), e.getMessage());
@@ -73,30 +70,17 @@ public class AgentConsumer {
             return;
         }
 
-        AgentMessageEntity assistant = Objects.nonNull(execution) ? execution.getAssistantMessage() : null;
-        if (Objects.isNull(assistant)) {
-            log.info("找不到 ID 为 [{}] 的助手消息", executeMessage.getAssistantMessageId());
-            channel.basicNack(tag, false, false);
+        if (Objects.isNull(execution)) {
+            log.info("执行引用 [{}] 组装执行内容为 null", executeMessage.getAssistantMessageId());
+            channel.basicAck(tag, false);
             return;
         }
-        if (assistant.getRole() != AgentMessageRoleEnum.ASSISTANT) {
-            log.info("ID 为 [{}] 的消息非助手消息", assistant.getId());
-            channel.basicNack(tag, false, false);
-            return;
-        }
-        if (AgentChatStatusEnum.COMPLETED_STATUS.contains(assistant.getStatus())) {
-            log.info("ID 为 [{}] 的助手消息已终态 [{}]，跳过执行", assistant.getId(), assistant.getStatus());
-            channel.basicNack(tag, false, false);
-            return;
-        }
-
-        execution.setToken(token);
 
         try {
-            agentManager.execute(execution);
+            agentRuntimeService.execute(execution);
             channel.basicAck(tag, false);
         } catch (Exception e) {
-            log.error("执行 ID 为 [{}] 的助手消息失败", assistant.getId(), e);
+            log.error("执行 ID 为 [{}] 的对话消息失败，助手消息 ID 为 [{}]", execution.getConversation().getId(), execution.getAssistantMessage().getId(), e);
             channel.basicNack(tag, false, false);
         }
     }

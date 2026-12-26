@@ -1,14 +1,11 @@
 package io.github.loncra.basic.service.ai.server.resolver.event;
 
-import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.event.ModelCallEndEvent;
-import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractAssistantMessageContentMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.AgentTokenUsageMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
-import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
 import io.github.loncra.basic.service.ai.server.resolver.AgentEventResolver;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.enumerate.ValueEnum;
@@ -29,9 +26,8 @@ public class ModelCallEndEventResolver implements AgentEventResolver {
 
     @Override
     public List<AbstractAssistantMessageContentMetadata> process(
-            AgentMessageEntity assistant,
-            AgentEvent event,
-            RuntimeContext context
+            AgentExecutionMetadata execution,
+            AgentEvent event
     ) {
         ModelCallEndEvent modelCallEndEvent = CastUtils.cast(event);
 
@@ -39,18 +35,18 @@ public class ModelCallEndEventResolver implements AgentEventResolver {
         usage.setUsageType(AgentMessageContentTypeEnum.MODEL_CALL_END);
         usage.setId(modelCallEndEvent.getId());
 
-        List<AbstractAssistantMessageContentMetadata> exist = assistant.obtainBlock(modelCallEndEvent.getReplyId());
+        List<AbstractAssistantMessageContentMetadata> exist = execution.getAssistantMessage().obtainBlock(modelCallEndEvent.getReplyId());
         if (exist.size() == BigDecimal.ONE.intValue()) {
             AgentMessageContentTypeEnum usageType = ValueEnum.ofEnum(AgentMessageContentTypeEnum.class, exist.getLast().getType());
             usage.setUsageType(usageType);
         }
-        assistant.saveAgentTokenUsageMetadata(usage);
-        AgentExecutionMetadata execution = context.get(AgentExecutionMetadata.class);
+        execution.getAssistantMessage().saveAgentTokenUsageMetadata(usage);
+        //AgentExecutionMetadata execution = context.get(AgentExecutionMetadata.class);
 
-        AgentChannelResolver agentChannelResolver = context.get(AgentChannelResolver.class);
-        agentChannelResolver.getAgentRecordStore(execution).saveAssistant(assistant);
+        //AgentRuntimeResolver agentRuntimeResolver = context.get(AgentRuntimeResolver.class);
+        //agentRuntimeResolver.getAgentRecordStore(execution).saveAssistant(assistant);
 
-        usage.setAssistantMessageId(assistant.getId());
+        usage.setAssistantMessageId(execution.getAssistantMessage().getId());
 
         return List.of(usage);
     }

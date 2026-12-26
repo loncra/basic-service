@@ -9,7 +9,6 @@ import io.github.loncra.framework.commons.id.metadata.TypeIdNameMetadata;
 import io.github.loncra.framework.security.audit.AuditPrincipal;
 import io.micrometer.common.util.StringUtils;
 import org.apache.commons.collections4.MapUtils;
-import org.springframework.web.bind.annotation.RequestBody;
 
 import java.util.LinkedHashMap;
 import java.util.List;

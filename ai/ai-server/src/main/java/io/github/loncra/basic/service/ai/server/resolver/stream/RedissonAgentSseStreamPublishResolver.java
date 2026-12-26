@@ -7,6 +7,7 @@ import io.agentscope.core.event.AgentEvent;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.github.loncra.basic.service.ai.api.constants.AiConstants;
 import io.github.loncra.basic.service.ai.server.domain.AssistantMessageStopEvent;
+import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractAssistantMessageContentMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecuteMessageMetadata;
@@ -72,7 +73,10 @@ public class RedissonAgentSseStreamPublishResolver extends AbstractAgentSseStrea
     }
 
     @Override
-    public void sendExecuteMessage(AgentExecuteMessageMetadata metadata, boolean transactionSynchronization) {
+    public void sendExecuteMessage(
+            AgentExecuteMessageMetadata metadata,
+            boolean transactionSynchronization
+    ) {
         String payload = SystemException.convertSupplier(() -> CastUtils.getObjectMapper().writeValueAsString(metadata));
         if (!transactionSynchronization) {
             amqpTemplate.convertAndSend(SystemConstants.SYS_AI_RABBITMQ_EXCHANGE, AiConstants.MQ_AGENT_EXECUTE_QUEUE, payload);
@@ -116,17 +120,20 @@ public class RedissonAgentSseStreamPublishResolver extends AbstractAgentSseStrea
     public void remove(String conversationId) {
         RStream<String, String> stream = getStream(conversationId);
         if (!stream.isExists()) {
-            return ;
+            return;
         }
         stream.expire(getStreamConfig().getRemoveExpireTime().toDuration());
     }
 
     @Override
-    protected List<ServerSentEvent<String>> preOpen(AgentMessageEntity assistant) {
+    protected List<ServerSentEvent<String>> preOpen(
+            AgentConversationEntity conversation,
+            AgentMessageEntity assistant
+    ) {
         if (StringUtils.isEmpty(assistant.getLastSseEventId())) {
             return List.of();
         }
-        RStream<String, String> stream = getStream(assistant.getAgentConversationId().toString());
+        RStream<String, String> stream = getStream(conversation.getId());
         if (!stream.isExists()) {
             return getAgentMessageServerSentEvent(assistant);
         }
@@ -190,9 +197,9 @@ public class RedissonAgentSseStreamPublishResolver extends AbstractAgentSseStrea
     }
 
     @Override
-    public void interrupt(AgentMessageEntity assistant) {
+    public void interrupt(AgentConversationEntity conversation) {
         // 统一用 conversationId：与 RuntimeContext.sessionId = String.valueOf(conversationId) 对齐
-        String conversationId = String.valueOf(assistant.getAgentConversationId());
+        String conversationId = String.valueOf(conversation.getId());
         // 先写 durable 标志：覆盖「chat 已返回、MQ 尚未 execute / listener 未挂上」窗口
         //    TTL 防止异常路径未 clean 导致永久短路下一轮
         redissonClient.getBucket(interruptBucketKey(conversationId))
@@ -202,8 +209,8 @@ public class RedissonAgentSseStreamPublishResolver extends AbstractAgentSseStrea
         redissonClient.getTopic(interruptTopicKey(conversationId)).publish(INTERRUPT_TOPIC_STOP_MESSAGE);
         if (log.isDebugEnabled()) {
             log.debug(
-                    "已发布停止信号，assistantId={}, conversationId={}",
-                    assistant.getId(), assistant.getAgentConversationId()
+                    "已发布停止信号，conversationId={}",
+                    conversation.getId()
             );
         }
     }
@@ -229,6 +236,7 @@ public class RedissonAgentSseStreamPublishResolver extends AbstractAgentSseStrea
         // durable 标志：跨 MQ 空窗、跨节点重启后仍可读
         return INTERRUPT_BUCKET_PREFIX + sessionOrConversationId;
     }
+
     private String interruptTopicKey(String sessionOrConversationId) {
         // Pub/Sub 只负责「已经在跑」的即时唤醒，不保证送达
         return INTERRUPT_TOPIC_PREFIX + sessionOrConversationId;
@@ -244,7 +252,7 @@ public class RedissonAgentSseStreamPublishResolver extends AbstractAgentSseStrea
             log.debug("收到停止信号，sessionId={}", ctx.getSessionId());
         }
         if (!INTERRUPT_TOPIC_STOP_MESSAGE.equals(message)) {
-            return ;
+            return;
         }
         AgentMessageEntity assistantMessage = ctx.get(AgentExecutionMetadata.class).getAssistantMessage();
 
@@ -271,17 +279,24 @@ public class RedissonAgentSseStreamPublishResolver extends AbstractAgentSseStrea
         if (reactAgent != null) {
             reactAgent.interrupt(ctx.getUserId(), ctx.getSessionId());
         } else {
-            log.warn("无法获取 ReActAgent，仅发出 StopEvent，上游可能继续跑，agentType={}",
-                    agent.getClass().getName());
+            log.warn(
+                    "无法获取 ReActAgent，仅发出 StopEvent，上游可能继续跑，agentType={}",
+                    agent.getClass().getName()
+            );
         }
     }
 
     @Override
-    public void cleanListener(SignalType signalType, RuntimeContext ctx, Object returnValue) {
+    public void cleanListener(
+            SignalType signalType,
+            RuntimeContext ctx,
+            Object returnValue
+    ) {
         IdValueMetadata<AtomicInteger, RTopic> value = CastUtils.cast(returnValue);
         value.getValue().removeListener(value.getId().get());
         redissonClient.getBucket(interruptBucketKey(ctx.getSessionId())).deleteAsync();
     }
+
     @Override
     public boolean isStreamBeforeInterrupt(RuntimeContext ctx) {
         // 只读用户 interrupt() 留下的标志
@@ -298,8 +313,7 @@ public class RedissonAgentSseStreamPublishResolver extends AbstractAgentSseStrea
                 return new StreamMessageId(Long.parseLong(parts[0]), Long.parseLong(parts[1]));
             }
             return StreamMessageId.MIN;
-        }
-        catch (Exception e) {
+        } catch (Exception e) {
             return StreamMessageId.MIN;
         }
     }

@@ -1,11 +1,10 @@
 package io.github.loncra.basic.service.ai.server.resolver.event;
 
-import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
 import io.github.loncra.basic.service.ai.api.enumerate.AgentBlockStatusEnum;
-import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractAssistantMessageContentMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractBlockRunningContentMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.exception.SystemException;
@@ -19,7 +18,7 @@ public abstract class AbstractBlockRunningEventResolver extends AbstractAgentEve
     @Override
     protected List<AbstractBlockRunningContentMetadata> createPublishPatchContent(
             AgentEvent event,
-            RuntimeContext context
+            AgentExecutionMetadata execution
     ) {
         SystemException.isTrue(AbstractBlockRunningContentMetadata.class.isAssignableFrom(getRunningType().getTargetClass()), getRunningType().getTargetClass() + "未实现 BlockRunningContentMetadata 元数据");
 
@@ -35,10 +34,9 @@ public abstract class AbstractBlockRunningEventResolver extends AbstractAgentEve
     @Override
     public boolean postPublish(
             AbstractBlockRunningContentMetadata content,
-            AgentMessageEntity assistant,
-            RuntimeContext context
+            AgentExecutionMetadata execution
     ) {
-        assistant.updateContent(content);
+        execution.getAssistantMessage().updateContent(content);
         return false;
     }
 

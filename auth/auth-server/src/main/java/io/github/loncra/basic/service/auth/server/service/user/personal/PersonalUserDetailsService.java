@@ -20,7 +20,6 @@ import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.enumerate.basic.YesOrNo;
 import io.github.loncra.framework.commons.enumerate.security.UserStatus;
 import io.github.loncra.framework.commons.exception.SystemException;
-import io.github.loncra.framework.commons.generator.twitter.SnowflakeIdGenerator;
 import io.github.loncra.framework.commons.id.IdEntity;
 import io.github.loncra.framework.commons.id.metadata.IdNameMetadata;
 import io.github.loncra.framework.commons.tenant.holder.TenantContextHolder;

@@ -14,4 +14,5 @@ public class AgentChatResponseBody extends AgentChatBasicResponseBody {
     private static final long serialVersionUID = 8249090608898653032L;
 
     private AgentConversationEntity conversation;
+
 }

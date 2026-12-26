@@ -1,5 +1,6 @@
 package io.github.loncra.basic.service.ai.server.domain.body;
 
+import io.github.loncra.framework.commons.enumerate.basic.ExecuteStatus;
 import lombok.Data;
 
 import java.io.Serial;
@@ -14,4 +15,6 @@ public class AgentChatBasicResponseBody implements Serializable {
     private String userMessageId;
 
     private String assistantMessageId;
+
+    private ExecuteStatus status;
 }

@@ -1,9 +1,8 @@
 package io.github.loncra.basic.service.ai.server.resolver.event.tool;
 
-import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.event.ToolResultDataDeltaEvent;
-import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.ToolCallBlockContentMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
 import io.github.loncra.basic.service.ai.server.resolver.event.AbstractAgentEventResolver;
@@ -18,7 +17,7 @@ public class ToolResultDataDeltaEventResolver extends AbstractAgentEventResolver
     @Override
     protected List<ToolCallBlockContentMetadata> createPublishPatchContent(
             AgentEvent event,
-            RuntimeContext context
+            AgentExecutionMetadata execution
     ) {
         ToolResultDataDeltaEvent deltaEvent = CastUtils.cast(event);
         ToolCallBlockContentMetadata result = new ToolCallBlockContentMetadata();
@@ -40,15 +39,16 @@ public class ToolResultDataDeltaEventResolver extends AbstractAgentEventResolver
     @Override
     public boolean postPublish(
             ToolCallBlockContentMetadata content,
-            AgentMessageEntity assistant,
-            RuntimeContext context
+            AgentExecutionMetadata execution
     ) {
         ToolResultDataDeltaEvent event = CastUtils.cast(content.getEventSource());
-        ToolCallBlockContentMetadata toolCallBlock = assistant.obtainBlock(event.getToolCallId(), AgentMessageContentTypeEnum.TOOL_CALL);
+        ToolCallBlockContentMetadata toolCallBlock = execution.getAssistantMessage()
+                .obtainBlock(event.getToolCallId(), AgentMessageContentTypeEnum.TOOL_CALL);
         toolCallBlock.getOutputParts().addAll(content.getOutputParts());
 
-        assistant.updateContent(toolCallBlock);
-        updateAssistantContent(assistant, context);
+        execution.getAssistantMessage()
+                .updateContent(toolCallBlock);
+        //updateAssistantContent(assistant, context);
 
         return true;
     }

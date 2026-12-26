@@ -4,9 +4,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import com.baomidou.mybatisplus.annotation.Version;
 import io.github.loncra.basic.service.message.server.domain.metadata.chat.UserChatParticipantMetadata;
 import io.github.loncra.basic.service.message.server.enumerate.chat.call.UserChatCallParticipantStatusEnum;
-import io.github.loncra.basic.service.message.server.enumerate.chat.UserChatParticipantTypeEnum;
 import io.github.loncra.framework.mybatis.plus.baisc.VersionEntity;
-import io.github.loncra.framework.mybatis.plus.baisc.support.LongVersionEntity;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
@@ -14,7 +12,6 @@ import org.apache.ibatis.type.Alias;
 
 import java.io.Serial;
 import java.time.Instant;
-import java.util.Map;
 
 
 /**

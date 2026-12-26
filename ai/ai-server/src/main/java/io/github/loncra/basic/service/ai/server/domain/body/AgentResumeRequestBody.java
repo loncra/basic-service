@@ -4,7 +4,6 @@ import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOf
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
-import lombok.EqualsAndHashCode;
 
 import java.io.Serial;
 import java.io.Serializable;

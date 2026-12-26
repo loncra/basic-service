@@ -32,8 +32,6 @@ public class AiAppConfig {
 
     private Map<String, Map<String, Object>> modelConfig = new LinkedHashMap<>();
 
-    private int defaultMaxClarifyRounds = 5;
-
     /*private Workspace workspace = new Workspace();*/
     private SandboxTypeEnum sandboxType = SandboxTypeEnum.DIRECTORY;
 
@@ -46,6 +44,8 @@ public class AiAppConfig {
     private Compaction compaction = new Compaction();
 
     private EnvironmentMemoryPrompt environmentMemoryPrompt = new EnvironmentMemoryPrompt();
+
+    private String defaultAgentName = DEFAULT_AGENT_NAME;
 
     private String systemPrompt = """
             # Role and Goals

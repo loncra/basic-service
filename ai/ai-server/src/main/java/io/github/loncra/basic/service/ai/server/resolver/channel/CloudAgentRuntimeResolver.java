@@ -1,5 +1,6 @@
 package io.github.loncra.basic.service.ai.server.resolver.channel;
 
+import cn.hutool.core.text.AntPathMatcher;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
 import io.agentscope.core.skill.repository.AgentSkillRepository;
@@ -17,11 +18,13 @@ import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecu
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.SandboxTypeEnum;
+import io.github.loncra.basic.service.ai.server.resolver.AgentConversationResolver;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
 import io.github.loncra.basic.service.auth.api.enumerate.TerminalTypeEnum;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
 import io.github.loncra.framework.commons.CastUtils;
+import io.github.loncra.framework.commons.exception.SystemException;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,7 +41,7 @@ import java.util.function.Function;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class CloudAgentChannelResolver extends AbstractAgentChannelResolver {
+public class CloudAgentRuntimeResolver extends AbstractAgentRuntimeResolver implements AgentConversationResolver {
 
     private final Environment environment;
 
@@ -51,6 +54,17 @@ public class CloudAgentChannelResolver extends AbstractAgentChannelResolver {
     @Override
     public List<TerminalTypeEnum> getSupportTerminalTypes() {
         return List.of(TerminalTypeEnum.BROWSER, TerminalTypeEnum.CLIENT);
+    }
+
+    @Override
+    public List<OwnershipEnum> getOwnerships(AuditAuthenticationToken token) {
+        List<OwnershipEnum> ownerships = new LinkedList<>();
+        ownerships.add(OwnershipEnum.USER);
+        if (ResourceSourceEnum.ENTERPRISE_SOURCE_VALUE.equals(token.getType())) {
+            ownerships.add(OwnershipEnum.ENTERPRISE);
+        }
+
+        return ownerships;
     }
 
     @Override
@@ -107,30 +121,22 @@ public class CloudAgentChannelResolver extends AbstractAgentChannelResolver {
         }
     }
 
-    @Override
-    protected List<AgentConversationEntity> doFindConversations(
-            AuditAuthenticationToken token,
-            String deviceIdentified
+    private String getWorkspaceDir(
+            AgentConversationEntity workspace
     ) {
-
-        SourceOfTruthMetadata execution = new SourceOfTruthMetadata();
-        execution.setChannel(getChannel());
-        execution.setToken(token);
-        execution.setDeviceIdentified(deviceIdentified);
-        execution.setOwnership(OwnershipEnum.USER);
-
-        List<AgentConversationEntity> result = new LinkedList<>(getAgentRecordStore(execution).listConversations());
-
-        if (ResourceSourceEnum.ENTERPRISE_SOURCE_VALUE.equals(token.getType())) {
-            execution.setOwnership(OwnershipEnum.ENTERPRISE);
-            result.addAll(getAgentRecordStore(execution).listConversations());
+        String baseStore;
+        if (OwnershipEnum.USER.equals(workspace.getOwnership())) {
+            baseStore = SourceOfTruthFilesystemFactory.segment(workspace.getPrincipal());
+        } else if (OwnershipEnum.ENTERPRISE.equals(workspace.getOwnership())) {
+            baseStore = SourceOfTruthFilesystemFactory.segment(workspace.getTenantId());
+        } else {
+            throw new SystemException("不支持 [" + workspace.getOwnership() + "] 的获取工作空间目录操作");
         }
-
-        return result;
+        return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, baseStore, SourceOfTruthFilesystemFactory.getWorkspaceDir(workspace.getId()));
     }
 
     @Override
-    protected void preCreateConversation(
+    public void preCreateConversation(
             AgentConversationEntity workspace,
             SourceOfTruthMetadata execution
     ) {
@@ -138,8 +144,13 @@ public class CloudAgentChannelResolver extends AbstractAgentChannelResolver {
         if (AgentConversationTypeEnum.WORKSPACE_CONVERSATION.equals(workspace.getType())) {
             return;
         }
-        String path = sourceOfTruthFileSystemFactory.getWorkspaceDir(workspace);
+        String path = getWorkspaceDir(workspace);
         workspace.getMetadata().put(WORKSPACE_ROOT_METADATA_KEY, path);
+    }
+
+    @Override
+    public boolean isCreateDefaultIfNotExist(SourceOfTruthMetadata sourceOfTruthMetadata) {
+        return OwnershipEnum.USER.equals(sourceOfTruthMetadata.getOwnership());
     }
 
     @Override

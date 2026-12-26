@@ -8,7 +8,7 @@ import lombok.Getter;
 
 @Getter
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
-public enum ResourceTypeEnum  implements NameValueEnum<String> {
+public enum ResourceTypeEnum implements NameValueEnum<String> {
 
     MENU(ResourceTypeEnum.RESOURCE_MENU_TYPE, "菜单类型"),
 

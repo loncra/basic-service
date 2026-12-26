@@ -31,5 +31,7 @@ public enum AgentChatStatusEnum implements NameValueEnum<Integer> {
 
     public static final List<AgentChatStatusEnum> COMPLETED_STATUS = List.of(COMPLETED, STOPPED, FAILED);
 
+    public static final List<AgentChatStatusEnum> EXECUTE_STATUS = List.of(RUNNING, REQUEST_STOP, REJECT_ALL);
+
     public static final List<AgentChatStatusEnum> STREAM_END_STATUS = List.of(COMPLETED, STOPPED, REQUEST_STOP, FAILED);
 }

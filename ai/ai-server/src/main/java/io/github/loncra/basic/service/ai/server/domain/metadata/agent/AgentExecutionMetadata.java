@@ -1,6 +1,7 @@
 package io.github.loncra.basic.service.ai.server.domain.metadata.agent;
 
 import io.agentscope.core.agent.RuntimeContext;
+import io.agentscope.core.state.AgentStateStore;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import lombok.Data;
@@ -32,6 +33,8 @@ public class AgentExecutionMetadata extends SourceOfTruthMetadata {
     private AgentMessageEntity userMessage;
 
     private AgentMessageEntity assistantMessage;
+
+    private AgentStateStore agentStateStore;
 
     public RuntimeContext toRuntimeContext() {
         return obtainRuntimeContextBuilder()

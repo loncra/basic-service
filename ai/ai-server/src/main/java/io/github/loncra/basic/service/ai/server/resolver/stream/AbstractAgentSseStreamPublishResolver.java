@@ -1,6 +1,7 @@
 package io.github.loncra.basic.service.ai.server.resolver.stream;
 
 import io.github.loncra.basic.service.ai.server.config.StreamConfig;
+import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractAssistantMessageContentMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
@@ -30,25 +31,27 @@ public abstract class AbstractAgentSseStreamPublishResolver implements AgentSseS
 
     @Override
     public Flux<ServerSentEvent<String>> open(
+            AgentConversationEntity conversation,
             AgentMessageEntity assistant,
             boolean loadHistory
     ) {
         Flux<ServerSentEvent<String>> preFromFlux = Flux.empty();
         if (loadHistory) {
-            preFromFlux = Flux.fromIterable(preOpen(assistant));
+            preFromFlux = Flux.fromIterable(preOpen(conversation, assistant));
         }
-        Flux<ServerSentEvent<String>> liveFlux = Flux.create(sink -> pollStreamFrom(sink, assistant));
+        Flux<ServerSentEvent<String>> liveFlux = Flux.create(sink -> pollStreamFrom(sink, conversation, assistant));
         return Flux.concat(preFromFlux, liveFlux);
     }
 
     private void pollStreamFrom(
             FluxSink<ServerSentEvent<String>> sink,
+            AgentConversationEntity conversation,
             AgentMessageEntity assistant
     ) {
         AtomicReference<String> lastSseId = new AtomicReference<>(getLastSseEventId(assistant));
         AtomicReference<Disposable> nextPollRef = new AtomicReference<>();
         sink.onDispose(() -> closeDisposableIfNotNull(nextPollRef));
-        scheduleNextPoll(sink, assistant.getAgentConversationId(), lastSseId, nextPollRef);
+        scheduleNextPoll(sink, assistant.getConversationId(), lastSseId, nextPollRef);
     }
 
     protected abstract String getLastSseEventId(AgentMessageEntity assistant);
@@ -67,7 +70,7 @@ public abstract class AbstractAgentSseStreamPublishResolver implements AgentSseS
         d.dispose();
     }
 
-    protected List<ServerSentEvent<String>> preOpen(AgentMessageEntity assistant) {
+    protected List<ServerSentEvent<String>> preOpen(AgentConversationEntity conversation, AgentMessageEntity assistant) {
         return List.of();
     }
 

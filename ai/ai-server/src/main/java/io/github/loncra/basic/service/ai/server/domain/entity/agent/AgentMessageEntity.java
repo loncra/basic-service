@@ -5,13 +5,11 @@ import com.baomidou.mybatisplus.annotation.Version;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AgentChatMetadata;
-import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageRoleEnum;
-import io.github.loncra.framework.commons.tenant.TenantEntity;
+import io.github.loncra.framework.commons.enumerate.basic.ExecuteStatus;
 import io.github.loncra.framework.commons.tree.Tree;
 import io.github.loncra.framework.mybatis.handler.JacksonJsonTypeHandler;
 import io.github.loncra.framework.mybatis.plus.baisc.VersionEntity;
-import io.github.loncra.framework.security.audit.AuditPrincipal;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
@@ -32,12 +30,10 @@ import java.util.List;
 @Data
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true)
-public class AgentMessageEntity extends AgentChatMetadata implements VersionEntity<Integer, String>, AuditPrincipal, TenantEntity<String>, Tree<String, AgentMessageEntity> {
+public class AgentMessageEntity extends AgentChatMetadata implements VersionEntity<Integer, String>, /*AuditPrincipal, TenantEntity<String>,*/ Tree<String, AgentMessageEntity> {
 
     @Serial
     private static final long serialVersionUID = -5121909839700678113L;
-
-    public static final String CONVERSATION_ID_TABLE_FIELD_NAME = "agent_conversation_id";
 
     private String id;
 
@@ -51,19 +47,17 @@ public class AgentMessageEntity extends AgentChatMetadata implements VersionEnti
      */
     private AgentMessageRoleEnum role;
 
-    /**
-     * 对话 id
-     */
-    private String agentConversationId;
+    private ExecuteStatus status = ExecuteStatus.Pending;
 
-    private AgentChatStatusEnum status;
+    /*@Deprecated
+    private AgentChatStatusEnum status;*/
 
     @TableField(typeHandler = JacksonJsonTypeHandler.class)
     private ModelSettingMetadata model;
 
-    private String principal;
+    /*private String principal;
 
-    private String tenantId;
+    private String tenantId;*/
 
     private String parentId;
 

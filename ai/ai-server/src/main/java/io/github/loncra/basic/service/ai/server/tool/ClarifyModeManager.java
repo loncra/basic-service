@@ -1,19 +1,16 @@
-package io.github.loncra.basic.service.ai.server.service;
+package io.github.loncra.basic.service.ai.server.tool;
 
 import io.agentscope.core.state.AgentState;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
-import io.agentscope.core.tool.Toolkit;
 import io.github.loncra.basic.service.ai.api.enumerate.ClarifyModeStatusEnum;
-import io.github.loncra.basic.service.ai.server.config.AiAppConfig;
+import io.github.loncra.basic.service.ai.server.config.ClarifyToolConfig;
 import io.github.loncra.basic.service.ai.server.domain.ClarifyModeContextState;
-import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.clarify.McpClarifyToolPolicyMetadata;
-import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
-import io.github.loncra.basic.service.ai.server.resolver.AgentToolkitContributor;
 import io.github.loncra.basic.service.ai.server.service.hub.AiMcpPackageService;
 import io.github.loncra.framework.commons.exception.SystemException;
+import io.github.loncra.framework.commons.id.metadata.IdValueMetadata;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
@@ -24,7 +21,9 @@ import java.util.Optional;
 
 @Component
 @RequiredArgsConstructor
-public class ClarifyModeManager implements AgentToolkitContributor {
+public class ClarifyModeManager /*implements AgentToolkitContributor*/ {
+
+    public static final String GROUP_NAME = "system_clarify";
 
     public static final String STATE_KEY = "clarify_mode";
 
@@ -38,7 +37,7 @@ public class ClarifyModeManager implements AgentToolkitContributor {
 
     public static final String CLARIFY_EXIT = "clarify_exit";
 
-    private final AiAppConfig aiAppConfig;
+    private final ClarifyToolConfig clarifyToolConfig;
 
     private final AiMcpPackageService aiMcpPackageService;
 
@@ -104,7 +103,7 @@ public class ClarifyModeManager implements AgentToolkitContributor {
         }
 
         ClarifyModeContextState contextState =
-                enter(state, Objects.requireNonNullElse(metadata.getMaxClarifyRounds(), aiAppConfig.getDefaultMaxClarifyRounds()), agentStateStore);
+                enter(state, Objects.requireNonNullElse(metadata.getMaxClarifyRounds(), clarifyToolConfig.getMaxRounds()), agentStateStore);
         return "Entered CLARIFY mode (" + contextState.getStatus().toString() + "). Gated MCP tools are still blocked."
                 + "Next: ask exactly ONE clarifying question in plain chat with A / B / C (and more if needed) options, then stop and wait for the user."
                 + " If you already have enough information, call clarify_exit now (no question), then call the gated tool."
@@ -211,12 +210,7 @@ public class ClarifyModeManager implements AgentToolkitContributor {
         return clarifyModeContextState;
     }
 
-    @Override
-    public void contribute(
-            Toolkit toolkit,
-            AgentExecutionMetadata execution,
-            AgentChannelResolver agentChannelResolver
-    ) {
-        toolkit.registerTool(this);
+    public IdValueMetadata<String, String> getGroup() {
+        return clarifyToolConfig.getGroup();
     }
 }

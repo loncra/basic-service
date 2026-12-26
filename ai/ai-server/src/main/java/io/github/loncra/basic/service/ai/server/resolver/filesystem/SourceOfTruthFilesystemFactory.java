@@ -9,7 +9,6 @@ import io.agentscope.harness.agent.filesystem.model.LsResult;
 import io.agentscope.harness.agent.filesystem.model.ReadResult;
 import io.agentscope.harness.agent.filesystem.model.WriteResult;
 import io.agentscope.harness.agent.workspace.WorkspaceConstants;
-import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
@@ -40,10 +39,13 @@ public class SourceOfTruthFilesystemFactory {
 
     public static final String WORKSPACE_DIR = "workspace";
 
+    @Deprecated
     public static final String CONVERSATIONS_DIR = "conversations";
 
+    @Deprecated
     public static final String MESSAGES_DIR = "messages";
 
+    @Deprecated
     public static final String INDEXES_DIR = "indexes";
 
     public static final String STATE_DIR = "state";
@@ -144,6 +146,12 @@ public class SourceOfTruthFilesystemFactory {
         return getPrincipalFilesystem(execution, String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, relativePath, append));
     }
 
+    /*public AbstractFilesystem getConversationFilesystem(
+            SourceOfTruthMetadata execution
+    ) {
+        return getPrincipalFilesystem(execution, CONVERSATIONS_DIR);
+    }*/
+
     public AbstractFilesystem getSourceOfTruthFileSystem(
             SourceOfTruthMetadata execution,
             String relativePath
@@ -155,7 +163,7 @@ public class SourceOfTruthFilesystemFactory {
                 .getSourceOfTruthFileSystem(execution, relativePath);
     }
 
-    public String getWorkspaceDir(
+    /*public String getWorkspaceDir(
             AgentConversationEntity workspace
     ) {
         String baseStore;
@@ -167,7 +175,7 @@ public class SourceOfTruthFilesystemFactory {
             throw new SystemException("不支持 [" + workspace.getOwnership() + "] 的获取工作空间目录操作");
         }
         return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, baseStore, getWorkspaceDir(workspace.getId()));
-    }
+    }*/
 
     public static String getWorkspaceDir(String workspaceId) {
         return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, WORKSPACE_DIR, workspaceId);
@@ -185,6 +193,7 @@ public class SourceOfTruthFilesystemFactory {
         return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, STATE_DIR, segment(sessionId));
     }
 
+    @Deprecated
     public static String getConversationFile(String conversationId) {
         return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, CONVERSATIONS_DIR, conversationId + JSON_SUFFIX);
     }

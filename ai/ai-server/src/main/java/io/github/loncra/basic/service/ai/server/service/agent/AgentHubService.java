@@ -19,6 +19,7 @@ import io.github.loncra.basic.service.commons.service.SnowflakeIdGenerateService
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.exception.ServiceException;
 import io.github.loncra.framework.commons.exception.SystemException;
+import io.github.loncra.framework.commons.id.metadata.IdValueMetadata;
 import io.github.loncra.framework.idempotent.annotation.Concurrent;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import lombok.RequiredArgsConstructor;
@@ -50,7 +51,9 @@ public class AgentHubService {
 
     private final UserPluginInstallManager userPluginInstallManager;
 
-    private final AgentManager agentManager;
+    //private final AgentRuntimeService agentRuntimeService;
+
+    private final AgentConversationService agentConversationService;
 
     @Concurrent(value = CONCURRENT_PREFIX + "plugin:[#token.name]")
     public List<UserPluginInstallResponseBody> install(
@@ -93,12 +96,16 @@ public class AgentHubService {
                 execution.setChannel(b.getValue());
                 execution.setOwnership(body.getOwnership());
 
-                AgentConversationEntity workspace = agentManager.getChannelResolver(b.getValue()).getAgentRecordStore(execution).getConversation(b.getId());
+                AgentConversationEntity workspace = agentConversationService.get(
+                        IdValueMetadata.of(b.getId(), execution),
+                        execution.getToken(),
+                        execution.getDeviceIdentified()
+                );
 
                 userPluginInstallManager.install(workspace, entity, token, deviceIdentified);
             }
 
-            List<WorkspacePluginInstallMetadata> workspacePluginInstalls = agentManager.findWorkspaces(token, deviceIdentified).stream()
+            List<WorkspacePluginInstallMetadata> workspacePluginInstalls = agentConversationService.findWorkspaces(token, deviceIdentified).stream()
                     .filter(s -> s.getOwnership().equals(entity.getOwnership()))
                     .flatMap(s -> userPluginInstallManager.readDataFromWorkspaces(s, token, deviceIdentified, entity.getType()).stream())
                     .filter(s -> s.getPackageId().equals(entity.getPackageId()))
@@ -137,7 +144,8 @@ public class AgentHubService {
         if (PluginInstallWorkspaceScopeEnum.ALL.equals(body.getScope())) {
             userPluginInstallManager.removeFromCloud(body, token, deviceIdentified);
         } else if (PluginInstallWorkspaceScopeEnum.SPECIFIED.equals(body.getScope())) {
-            List<AgentConversationEntity> workspaces = agentManager.findWorkspaces(token, deviceIdentified);
+
+            List<AgentConversationEntity> workspaces = agentConversationService.findWorkspaces(token, deviceIdentified);
 
             for (AgentConversationEntity workspace : workspaces) {
                 userPluginInstallManager.removeFromWorkspace(workspace, body, token, deviceIdentified);
@@ -155,7 +163,7 @@ public class AgentHubService {
         List<PluginInstallMetadata> pluginInstalls = new LinkedList<>(userPluginInstallManager.readDataFromCloud(token, deviceIdentified, null));
 
         List<WorkspacePluginInstallMetadata> workspacePluginInstalls = new LinkedList<>();
-        List<AgentConversationEntity> workspaces = agentManager.findWorkspaces(token, deviceIdentified);
+        List<AgentConversationEntity> workspaces = agentConversationService.findWorkspaces(token, deviceIdentified);
         for (AgentConversationEntity workspace : workspaces) {
             workspacePluginInstalls.addAll(userPluginInstallManager.readDataFromWorkspaces(workspace, token, deviceIdentified, null));
         }

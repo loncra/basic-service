@@ -7,6 +7,7 @@ import lombok.Data;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.Objects;
 
 @Data
 public class BasicSourceOfTruthMetadata implements Serializable {
@@ -19,4 +20,16 @@ public class BasicSourceOfTruthMetadata implements Serializable {
 
     @NotNull
     private ExecutionChannelEnum channel;
+
+    @Override
+    public boolean equals(Object o) {
+        if (o == null || getClass() != o.getClass()) return false;
+        BasicSourceOfTruthMetadata that = (BasicSourceOfTruthMetadata) o;
+        return ownership == that.ownership && channel == that.channel;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(ownership, channel);
+    }
 }

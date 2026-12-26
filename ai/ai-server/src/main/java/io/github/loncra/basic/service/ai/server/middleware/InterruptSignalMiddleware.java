@@ -11,6 +11,7 @@ import io.agentscope.core.model.ChatUsage;
 import io.github.loncra.basic.service.ai.api.constants.AiConstants;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
 import io.github.loncra.basic.service.ai.server.domain.AssistantMessageStopEvent;
+import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractAssistantMessageContentMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractBlockDeltaContentMetadata;
@@ -155,9 +156,9 @@ public class InterruptSignalMiddleware implements MiddlewareBase {
             if (!(event instanceof AllToolsDeniedEvent)) {
                 return Flux.just(event);
             }
-            AgentMessageEntity assistant = ctx.get(AgentExecutionMetadata.class).getAssistantMessage();
+            AgentConversationEntity conversation = ctx.get(AgentExecutionMetadata.class).getConversation();
 
-            if (assistant == null || !AgentChatStatusEnum.REJECT_ALL.equals(assistant.getStatus())) {
+            if (!AgentChatStatusEnum.REJECT_ALL.equals(conversation.getStatus())) {
                 return Flux.just(event);
             }
             return Flux.just(

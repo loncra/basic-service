@@ -1,20 +1,18 @@
 package io.github.loncra.basic.service.ai.server.resolver.event;
 
-import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEndEvent;
 import io.agentscope.core.event.AgentEvent;
-import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractAssistantMessageContentMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.AgentStatusContentMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.CustomizeMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
-import io.github.loncra.basic.service.ai.server.resolver.AgentChannelResolver;
-import io.github.loncra.basic.service.ai.server.resolver.AgentConversationStore;
 import io.github.loncra.basic.service.ai.server.resolver.AgentEventResolver;
+import io.github.loncra.basic.service.ai.server.service.agent.AgentConversationService;
 import io.github.loncra.basic.service.commons.constants.SystemConstants;
 import io.github.loncra.framework.commons.CastUtils;
+import io.github.loncra.framework.commons.enumerate.basic.ExecuteStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -25,6 +23,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AgentEndEventResolver implements AgentEventResolver {
 
+    private final AgentConversationService agentConversationService;
+
     @Override
     public boolean isSupport(AgentEvent event) {
         return AgentEndEvent.class.isAssignableFrom(event.getClass());
@@ -32,35 +32,41 @@ public class AgentEndEventResolver implements AgentEventResolver {
 
     @Override
     public List<AbstractAssistantMessageContentMetadata> process(
-            AgentMessageEntity assistant,
-            AgentEvent event,
-            RuntimeContext context
+            AgentExecutionMetadata execution,
+            AgentEvent event
     ) {
         List<AbstractAssistantMessageContentMetadata> result = new LinkedList<>();
-        AgentExecutionMetadata execution = context.get(AgentExecutionMetadata.class);
-        AgentChannelResolver agentChannelResolver = context.get(AgentChannelResolver.class);
-        AgentConversationStore agentConversationStore = agentChannelResolver.getAgentRecordStore(execution);
-        if (assistant.getStatus() == AgentChatStatusEnum.RUNNING) {
-            assistant.setStatus(AgentChatStatusEnum.COMPLETED);
 
-            agentConversationStore.saveAssistant(assistant);
-            AgentEndEvent endEvent = CastUtils.cast(event);
-
-            CustomizeMetadata metadata = new CustomizeMetadata();
-            metadata.setId(endEvent.getReplyId());
-            metadata.setEventType(AgentMessageContentTypeEnum.STREAM_STOP);
-            metadata.setAssistantMessageId(assistant.getId());
-            metadata.getMetadata().put(SystemConstants.STATUS_TABLE_FIELD_NAME, assistant.getStatus());
-            result.add(metadata);
+        if (AgentChatStatusEnum.RUNNING.equals(execution.getConversation().getStatus())) {
+            execution.getConversation().setStatus(AgentChatStatusEnum.COMPLETED);
         }
-        agentConversationStore.saveConversationStatus(execution.getConversation().getId(), assistant.getStatus());
 
-        AgentStatusContentMetadata metadata = new AgentStatusContentMetadata();
-        metadata.setId(assistant.getAgentConversationId());
-        metadata.setStatus(assistant.getStatus());
-        metadata.setAssistantMessageId(assistant.getId());
+        execution.getAssistantMessage().setStatus(ExecuteStatus.Success);
+        if (AgentChatStatusEnum.REQUEST_STOP.equals(execution.getConversation().getStatus())) {
+            execution.getAssistantMessage().setStatus(ExecuteStatus.Processing);
+        }
 
-        result.add(metadata);
+        agentConversationService.getAgentTranscriptMessageService().save(execution, execution.getAssistantMessage());
+        agentConversationService.save(execution.getConversation(), execution);
+        
+        AgentEndEvent endEvent = CastUtils.cast(event);
+
+        CustomizeMetadata customizeMetadata = new CustomizeMetadata();
+
+        customizeMetadata.setId(endEvent.getReplyId());
+        customizeMetadata.setEventType(AgentMessageContentTypeEnum.STREAM_STOP);
+        customizeMetadata.setAssistantMessageId(execution.getAssistantMessage().getId());
+        customizeMetadata.getMetadata().put(SystemConstants.STATUS_TABLE_FIELD_NAME, execution.getAssistantMessage().getStatus());
+
+        result.add(customizeMetadata);
+
+        AgentStatusContentMetadata contentMetadata = new AgentStatusContentMetadata();
+
+        contentMetadata.setId(execution.getConversation().getId());
+        contentMetadata.setStatus(execution.getConversation().getStatus());
+        contentMetadata.setAssistantMessageId(execution.getAssistantMessage().getId());
+
+        result.add(contentMetadata);
 
         return result;
     }

@@ -31,7 +31,15 @@ public enum RpcFilesystemOperationEnum implements NameValueEnum<String> {
 
     EXISTS("exists", "是否存在"),
 
-    EXECUTE("execute", "执行命令");
+    EXECUTE("execute", "执行命令"),
+
+    JOURNAL_READ("journalRead", "读取 journal 对象"),
+
+    JOURNAL_READ_ALL("journalReadAll", "批量读取 journal 对象"),
+
+    JOURNAL_LIST("journalList", "列出 journal 对象"),
+
+    JOURNAL_CAS("journalCas", "CAS 写入 journal 对象");
 
     private final String value;
 

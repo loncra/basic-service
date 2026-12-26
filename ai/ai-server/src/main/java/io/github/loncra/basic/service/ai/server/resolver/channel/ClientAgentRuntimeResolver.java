@@ -11,11 +11,11 @@ import io.agentscope.harness.agent.skill.runtime.ShellPathPolicy;
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatRequestBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatResponseBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
+import io.github.loncra.basic.service.ai.server.resolver.AgentConversationResolver;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.rpc.ClientRpcSandboxFilesystem;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.rpc.RpcFilesystemScope;
@@ -23,6 +23,7 @@ import io.github.loncra.basic.service.auth.api.enumerate.TerminalTypeEnum;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
 import io.github.loncra.basic.service.message.api.domian.metadata.SocketSessionMetadata;
 import io.github.loncra.basic.service.message.api.service.SocketServiceClient;
+import io.github.loncra.basic.service.resource.api.service.AttachmentServiceClient;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.exception.SystemException;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
@@ -44,9 +45,11 @@ import java.util.function.Function;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
+public class ClientAgentRuntimeResolver extends AbstractAgentRuntimeResolver implements AgentConversationResolver {
 
     private final SocketServiceClient socketServiceClient;
+
+    private final AttachmentServiceClient attachmentServiceClient;
 
     @Override
     public ExecutionChannelEnum getChannel() {
@@ -56,6 +59,11 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
     @Override
     public List<TerminalTypeEnum> getSupportTerminalTypes() {
         return List.of(TerminalTypeEnum.CLIENT);
+    }
+
+    @Override
+    public List<OwnershipEnum> getOwnerships(AuditAuthenticationToken token) {
+        return List.of(OwnershipEnum.USER);
     }
 
     public SocketSessionMetadata getSession(String principal, String deviceIdentified) {
@@ -80,6 +88,17 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
     }
 
     @Override
+    public void preChat(
+            AgentChatRequestBody body,
+            SourceOfTruthMetadata execution
+    ) {
+        SocketSessionMetadata session = getSession(execution.getToken().getName(), execution.getDeviceIdentified());
+        SystemException.isTrue(Objects.nonNull(session), "客户端工作空间执行需要桌面客户端在线");
+        String executeShell = Objects.toString(session.getMetadata().get(SocketSessionMetadata.EXECUTE_SHELL_METADATA_NAME), null);
+        SystemException.isTrue(StringUtils.isNotBlank(executeShell), "客户端 [" + execution.getDeviceIdentified() + "] 未上报 executeShell，无法执行客户端任务");
+    }
+
+    /*@Override
     public AgentChatResponseBody chat(
             AgentChatRequestBody body,
             AuditAuthenticationToken token,
@@ -91,25 +110,10 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
         SystemException.isTrue(StringUtils.isNotBlank(executeShell), "客户端 [" + deviceIdentified + "] 未上报 executeShell，无法执行客户端任务");
 
         return super.chat(body, token, deviceIdentified);
-    }
+    }*/
 
     @Override
-    protected List<AgentConversationEntity> doFindConversations(
-            AuditAuthenticationToken token,
-            String deviceIdentified
-    ) {
-
-        SourceOfTruthMetadata execution = new SourceOfTruthMetadata();
-        execution.setChannel(getChannel());
-        execution.setToken(token);
-        execution.setDeviceIdentified(deviceIdentified);
-        execution.setOwnership(OwnershipEnum.USER);
-
-        return getAgentRecordStore(execution).listConversations();
-    }
-
-    @Override
-    protected void preCreateConversation(
+    public void preCreateConversation(
             AgentConversationEntity workspace,
             SourceOfTruthMetadata execution
     ) {
@@ -126,6 +130,11 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
             return;
         }
         workspace.getMetadata().put(WORKSPACE_ROOT_METADATA_KEY, clientHome);
+    }
+
+    @Override
+    public boolean isCreateDefaultIfNotExist(SourceOfTruthMetadata id) {
+        return true;
     }
 
     @Override
@@ -149,6 +158,7 @@ public class ClientAgentChannelResolver extends AbstractAgentChannelResolver {
         RpcFilesystemScope workspaceScope = resolveWorkspaceScope(execution.getWorkspace());
         ClientRpcSandboxFilesystem workspacePipe = new ClientRpcSandboxFilesystem(
                 socketServiceClient,
+                attachmentServiceClient,
                 execution.getDeviceIdentified(),
                 workspaceScope
         );
