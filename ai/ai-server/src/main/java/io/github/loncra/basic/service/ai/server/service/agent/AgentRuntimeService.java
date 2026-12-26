@@ -10,6 +10,7 @@ import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.ToolCallState;
 import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.state.AgentState;
+import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
@@ -89,8 +90,8 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
     }
 
     @Concurrent(
-            value = CONCURRENT_PREFIX + "[#body.sourceOfTruth.channel]:[#body.agentConversationId]",
-            condition = "[#body.agentConversationId != null]"
+            value = CONCURRENT_PREFIX + "[#body.sourceOfTruth.channel]:[#body.conversationId]",
+            condition = "[#body.conversationId != null]"
     )
     public AgentChatResponseBody chat(
             AgentChatRequestBody body,
@@ -131,7 +132,7 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
         }
 
         AgentMessageEntity userMessage = agentConversationService.getAgentTranscriptMessageService()
-                .createUserMessage(body, status, modelMetadata, conversation, execution);
+                .createUserMessage(body, status, modelMetadata, conversation);
 
         return doChat(userMessage, execution, conversation);
     }
@@ -142,22 +143,25 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
             AgentConversationEntity conversation
     ) {
         AgentMessageEntity assistantMessage = agentConversationService.getAgentTranscriptMessageService()
-                .createAssistantMessage(userMessage, execution);
-
-        AgentExecuteMessageMetadata messageMetadata = CastUtils.of(execution, AgentExecuteMessageMetadata.class);
-        messageMetadata.setAssistantMessageId(assistantMessage.getId());
+                .createAssistantMessage(userMessage);
 
         if (ExecuteStatus.Processing.equals(userMessage.getStatus())) {
             conversation.setStatus(AgentChatStatusEnum.RUNNING);
             userMessage.setStatus(ExecuteStatus.Success);
-            agentSseStreamPublishResolver.publishStreamStart(conversation.getId(), assistantMessage.getId());
-            agentSseStreamPublishResolver.sendExecuteMessage(messageMetadata,false);
         }
 
         agentConversationService.save(conversation, execution);
 
         agentConversationService.getAgentTranscriptMessageService().save(execution, userMessage);
         agentConversationService.getAgentTranscriptMessageService().save(execution, assistantMessage);
+
+        AgentExecuteMessageMetadata messageMetadata = CastUtils.of(execution, AgentExecuteMessageMetadata.class);
+        messageMetadata.setAssistantMessageId(assistantMessage.getId());
+
+        if (ExecuteStatus.Success.equals(userMessage.getStatus())) {
+            agentSseStreamPublishResolver.publishStreamStart(conversation.getId(), assistantMessage.getId());
+            agentSseStreamPublishResolver.sendExecuteMessage(messageMetadata, false);
+        }
 
         AgentChatResponseBody responseBody = new AgentChatResponseBody();
         responseBody.setConversation(conversation);
@@ -216,6 +220,7 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
             List<ConfirmResult> confirmResults = createRejectConfirmResults(execution);
             if (CollectionUtils.isNotEmpty(confirmResults)) {
                 execution.getConversation().setStatus(AgentChatStatusEnum.REJECT_ALL);
+                agentConversationService.save(execution.getConversation(), execution);
                 Msg confirmMsg = Msg.builder()
                         .role(MsgRole.USER)
                         .metadata(Map.of(Msg.METADATA_CONFIRM_RESULTS, confirmResults))
@@ -252,7 +257,7 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
     private List<ConfirmResult> createRejectConfirmResults(
             AgentExecutionMetadata execution
     ) {
-        List<ConfirmResult> confirmResults = execution.getAssistantMessage().obtainMessageContents()
+        return execution.getAssistantMessage().obtainMessageContents()
                 .stream()
                 .filter(s -> AgentMessageContentTypeEnum.TOOL_CALL.getValue().equals(s.getType()))
                 .map(ToolCallBlockContentMetadata.class::cast)
@@ -260,10 +265,6 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
                 .map(ToolCallBlockContentMetadata::toToolUseBlock)
                 .map(s -> new ConfirmResult(false, s))
                 .toList();
-
-        agentConversationService.save(execution.getConversation(), execution);
-
-        return confirmResults;
     }
 
     private Flux<AbstractAssistantMessageContentMetadata> executeAgentStreamEvents(
@@ -271,12 +272,9 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
             List<Msg> messages,
             AgentExecutionMetadata execution
     ) {
-        /*if (!AgentChatStatusEnum.REJECT_ALL.equals(execution.getConversation().getStatus())) {
-            execution.getConversation().setStatus(AgentChatStatusEnum.RUNNING);
-            agentConversationService.save(execution.getConversation(), execution);
-        }*/
 
         RuntimeContext context = execution.toRuntimeContext();
+        context.put(AgentStateStore.class, getChannelResolver(execution.getChannel()).getAgentStateStore(execution));
         return agent.streamEvents(messages, context)
                 .concatMap(e -> ReactorContextUtils.deferContextual(convertEventToMessageContent(e, context)))
                 .filter(Objects::nonNull)
@@ -427,7 +425,7 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
     }
 
     private Flux<AbstractAssistantMessageContentMetadata> executionPendingUserMessage(AgentExecutionMetadata execution) {
-        return null;
+        return Flux.empty();
     }
 
     public AgentChatBasicResponseBody resume(
@@ -446,6 +444,9 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
         applyConfirmResults(execution.getAssistantMessage(), confirmResults);
         agentConversationService.getAgentTranscriptMessageService().save(execution, execution.getAssistantMessage());
 
+        execution.getConversation().setStatus(AgentChatStatusEnum.RUNNING);
+        agentConversationService.save(execution.getConversation(), execution);
+
         agentSseStreamPublishResolver.publishStreamStart(execution.getConversation().getId(), execution.getAssistantMessage().getId());
         agentSseStreamPublishResolver.sendExecuteMessage(messageMetadata, false);
 
@@ -461,7 +462,7 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
             List<AgentResumeRequestBody.ConfirmResult> confirmResults,
             AgentExecutionMetadata execution
     ) {
-        AgentState state = execution.getAgentStateStore()
+        AgentState state = getChannelResolver(execution.getChannel()).getAgentStateStore(execution)
                 .get(
                         SourceOfTruthFilesystemFactory.segment(execution.getToken().getName()),
                         execution.getConversation().getId(),
@@ -567,7 +568,7 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
                 agentConversationService.get(assistant.getConversationId(), execution),
                 "找不到 ID 为 [" + assistant.getConversationId() + "] 的会话内容"
         );
-        if (!AgentChatStatusEnum.RUNNING.equals(conversation.getStatus())) {
+        if (!AgentChatStatusEnum.EXECUTE_STATUS.contains(conversation.getStatus())) {
             return null;
         }
 
@@ -581,7 +582,7 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
         agentExecution.setUserMessage(userMessage);
         agentExecution.setAssistantMessage(assistant);
         agentExecution.setWorkspace(workspace);
-        agentExecution.setAgentStateStore(getChannelResolver(execution.getChannel()).getAgentStateStore(execution));
+        //agentExecution.setAgentStateStore(getChannelResolver(execution.getChannel()).getAgentStateStore(execution));
 
         return agentExecution;
     }

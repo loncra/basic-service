@@ -92,7 +92,7 @@ public class ClarifyModeManager /*implements AgentToolkitContributor*/ {
         }
 
         Optional<McpClarifyToolPolicyMetadata> optional =
-                aiMcpPackageService.getMcpClientCacheClarifyToolPolicyMetadata(mcpName, mcpTool);
+                aiMcpPackageService.getMcpClientClarifyToolPolicyMetadata(mcpName, mcpTool);
         if (optional.isEmpty()) {
             return "Error: tool not found.";
         }

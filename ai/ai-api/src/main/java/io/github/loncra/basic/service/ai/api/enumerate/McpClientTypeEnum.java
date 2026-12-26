@@ -1,7 +1,6 @@
 package io.github.loncra.basic.service.ai.api.enumerate;
 
 import io.github.loncra.basic.service.ai.api.domain.metadata.mcp.AbstractMcpClientTransportMetadata;
-import io.github.loncra.basic.service.ai.api.domain.metadata.mcp.type.McpClientSseTransportMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.mcp.type.McpClientStdioTransportMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.mcp.type.McpClientStreamableHttpTransportMetadata;
 import io.github.loncra.framework.commons.enumerate.NameEnum;
@@ -17,9 +16,6 @@ import lombok.Getter;
 @Getter
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public enum McpClientTypeEnum implements NameEnum {
-
-    @Deprecated
-    SSE("sse", McpClientSseTransportMetadata.class ),
 
     STDIO("stdio", McpClientStdioTransportMetadata.class),
 

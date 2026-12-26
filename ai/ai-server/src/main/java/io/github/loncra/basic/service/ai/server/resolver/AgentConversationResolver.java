@@ -10,19 +10,20 @@ import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTr
  */
 public interface AgentConversationResolver extends AgentExecuteChannelResolver {
 
-    void preCreateConversation(
-            AgentConversationEntity entity,
-            SourceOfTruthMetadata execution
-    );
-
-    default void preUpdateConversation(
+    default void preCreate(
             AgentConversationEntity entity,
             SourceOfTruthMetadata execution
     ) {
 
     }
 
-    default void postUpdateConversation(
+    default void preUpdate(
+            AgentConversationEntity entity
+    ) {
+
+    }
+
+    default void postUpdate(
             AgentConversationEntity entity,
             SourceOfTruthMetadata execution
     ) {
@@ -30,4 +31,13 @@ public interface AgentConversationResolver extends AgentExecuteChannelResolver {
     }
 
     boolean isCreateDefaultIfNotExist(SourceOfTruthMetadata id);
+
+    void postCreate(AgentConversationEntity entity, SourceOfTruthMetadata execution);
+
+    default void postDelete (
+            AgentConversationEntity conversation,
+            SourceOfTruthMetadata execution
+    ) {
+
+    }
 }

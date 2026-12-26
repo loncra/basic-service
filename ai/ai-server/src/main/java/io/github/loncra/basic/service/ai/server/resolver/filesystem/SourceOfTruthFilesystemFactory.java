@@ -27,6 +27,7 @@ import org.springframework.stereotype.Component;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 
 @Slf4j
 @Component
@@ -245,9 +246,26 @@ public class SourceOfTruthFilesystemFactory {
             String content
     ) {
         RuntimeContext context = RuntimeContext.empty();
-        if (filesystem.exists(context, path)) {
-            deleteFile(filesystem, path);
+        if (!filesystem.exists(context, path)) {
+            return writeNewFile(filesystem, context, path, content);
         }
+
+        String tmpPath = path + "." + UUID.randomUUID() + ".tmp";
+        writeNewFile(filesystem, context, tmpPath, content);
+        WriteResult moved = filesystem.move(context, tmpPath, path);
+        if (!moved.isSuccess()) {
+            filesystem.delete(context, tmpPath);
+            throw new SystemException("替换沙箱文件 [" + path + "] 失败: " + moved.error());
+        }
+        return WriteResult.ok(path);
+    }
+
+    private static WriteResult writeNewFile(
+            AbstractFilesystem filesystem,
+            RuntimeContext context,
+            String path,
+            String content
+    ) {
         WriteResult written = filesystem.write(context, path, content);
         if (!written.isSuccess()) {
             throw new SystemException("写入沙箱文件 [" + path + "] 失败: " + written.error());

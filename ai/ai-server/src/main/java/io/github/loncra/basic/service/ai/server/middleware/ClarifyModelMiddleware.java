@@ -17,7 +17,6 @@ import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.tool.ToolResultMessageBuilder;
 import io.github.loncra.basic.service.ai.api.enumerate.ClarifyModeStatusEnum;
 import io.github.loncra.basic.service.ai.server.domain.ClarifyModeContextState;
-import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.clarify.McpClarifyToolPolicyMetadata;
 import io.github.loncra.basic.service.ai.server.service.hub.AiMcpPackageService;
 import io.github.loncra.basic.service.ai.server.tool.ClarifyModeManager;
@@ -56,12 +55,12 @@ public class ClarifyModelMiddleware implements MiddlewareBase {
             return next.apply(input);
         }
 
-        List<McpClarifyToolPolicyMetadata> policies = aiMcpPackageService.findMcpClientCacheClarifyToolPolicyMetadata();
+        List<McpClarifyToolPolicyMetadata> policies = aiMcpPackageService.findMcpClientClarifyToolPolicyMetadata();
         if (CollectionUtils.isEmpty(policies)) {
             return next.apply(input);
         }
-        AgentExecutionMetadata execution = ctx.get(AgentExecutionMetadata.class);
-        AgentStateStore agentStateStore = execution.getAgentStateStore();
+        //AgentExecutionMetadata execution = ctx.get(AgentExecutionMetadata.class);
+        AgentStateStore agentStateStore = ctx.get(AgentStateStore.class);
         ClarifyModeContextState clarifyModeContextState = manager.getOrCreateClarifyModeContextState(
                 ctx.getUserId(),
                 ctx.getSessionId(),

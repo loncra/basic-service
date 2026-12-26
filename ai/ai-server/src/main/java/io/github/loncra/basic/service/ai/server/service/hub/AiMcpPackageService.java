@@ -3,7 +3,7 @@ package io.github.loncra.basic.service.ai.server.service.hub;
 import io.agentscope.core.tool.mcp.McpClientWrapper;
 import io.github.loncra.basic.service.ai.api.domain.metadata.hub.PluginPackageMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.mcp.AbstractMcpClientTransportMetadata;
-import io.github.loncra.basic.service.ai.api.domain.metadata.mcp.type.McpClientSseTransportMetadata;
+import io.github.loncra.basic.service.ai.api.domain.metadata.mcp.type.McpClientStreamableHttpTransportMetadata;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PackageTypeEnum;
 import io.github.loncra.basic.service.ai.server.dao.hub.AiMcpPackageDao;
 import io.github.loncra.basic.service.ai.server.domain.NoCloseMcpClientWrapper;
@@ -52,19 +52,29 @@ public class AiMcpPackageService extends BasicService<AiMcpPackageDao, AiMcpPack
     @Getter
     private final Map<String, McpClientWrapper> mcpClientCache = new ConcurrentHashMap<>();
 
-    public List<McpClarifyToolPolicyMetadata> findMcpClientCacheClarifyToolPolicyMetadata() {
+    public List<McpClarifyToolPolicyMetadata> findMcpClientClarifyToolPolicyMetadata() {
         return streamClarifyWrappers(null)
                 .filter(s -> s.getEnabled().toBoolean())
                 .toList();
     }
 
-    public Optional<McpClarifyToolPolicyMetadata> getMcpClientCacheClarifyToolPolicyMetadata(
+    public Optional<McpClarifyToolPolicyMetadata> getMcpClientClarifyToolPolicyMetadata(
             String mcpName,
             String toolName
     ) {
         return streamClarifyWrappers(mcpName)
                 .filter(s -> s.getToolName().equals(toolName))
-                .findFirst();
+                .findFirst()
+                .or(() -> getOrmMcpClarifyToolPolicyMetadata(mcpName, toolName));
+    }
+
+    private Optional<McpClarifyToolPolicyMetadata> getOrmMcpClarifyToolPolicyMetadata(
+            String mcpName,
+            String toolName
+    ) {
+        AiMcpPackageEntity entity = lambdaQuery().eq(PluginPackageMetadata::getPackageKey, mcpName).one();
+
+        return entity.obtainMetadata().getClarifyPolicies().stream().filter(s -> s.getToolName().equals(toolName)).findFirst();
     }
 
     public List<McpSchema.Tool> remoteTools(
@@ -74,8 +84,8 @@ public class AiMcpPackageService extends BasicService<AiMcpPackageDao, AiMcpPack
         SystemException.isTrue(MapUtils.isNotEmpty(client), "MCP 配置不能为空");
         AbstractMcpClientTransportMetadata transportMetadata = McpPackageMetadata.obtainClientTransport(client, new LinkedHashMap<>());
         try (McpClientWrapper clientWrapper = createMcpClientWrapper(name, transportMetadata).orElseThrow(() -> new SystemException("无法根据当前传输配置创建 MCP 客户端"))) {
-            if (transportMetadata instanceof McpClientSseTransportMetadata sse) {
-                initializeClient(clientWrapper, sse.getTimeout());
+            if (transportMetadata instanceof McpClientStreamableHttpTransportMetadata streamableHttp) {
+                initializeClient(clientWrapper, streamableHttp.getTimeout());
             } else {
                 initializeClient(clientWrapper);
             }

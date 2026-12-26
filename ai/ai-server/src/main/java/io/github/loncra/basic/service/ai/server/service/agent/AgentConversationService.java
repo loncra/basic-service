@@ -1,8 +1,6 @@
 package io.github.loncra.basic.service.ai.server.service.agent;
 
-import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
-import io.agentscope.harness.agent.workspace.WorkspaceConstants;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
@@ -36,7 +34,6 @@ import lombok.RequiredArgsConstructor;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.stereotype.Component;
-import org.springframework.util.AntPathMatcher;
 import org.springframework.util.MultiValueMap;
 
 import java.util.Comparator;
@@ -102,32 +99,17 @@ public class AgentConversationService extends AgentExecuteChannelService<AgentCo
         AgentConversationResolver resolver = getChannelResolver(execution.getChannel());
 
         if (StringUtils.isEmpty(entity.getId())) {
-
-            resolver.preCreateConversation(entity, execution);
-            SourceOfTruthFilesystemFactory.writeObject(filesystem, entity.getId(), entity);
-            postCreateConversation(entity, filesystem);
+            entity.setId(snowflakeIdGenerateService.generateSnowflakeId());
+            resolver.preCreate(entity, execution);
+            SourceOfTruthFilesystemFactory.writeObject(filesystem, entity.getId() + SourceOfTruthFilesystemFactory.JSON_SUFFIX, entity);
+            resolver.postCreate(entity, execution);
         } else {
-
-            resolver.preUpdateConversation(entity, execution);
-            SourceOfTruthFilesystemFactory.writeObject(filesystem, entity.getId(), entity);
-            resolver.postUpdateConversation(entity, execution);
+            resolver.preUpdate(entity);
+            SourceOfTruthFilesystemFactory.writeObject(filesystem, entity.getId() + SourceOfTruthFilesystemFactory.JSON_SUFFIX, entity);
+            resolver.postUpdate(entity, execution);
         }
 
         return entity;
-    }
-
-    protected void postCreateConversation(
-            AgentConversationEntity entity,
-            AbstractFilesystem filesystem
-    ) {
-        if (AgentConversationTypeEnum.WORKSPACE_CONVERSATION.equals(entity.getType())) {
-            return;
-        }
-
-        filesystem.write(RuntimeContext.empty(), WorkspaceConstants.AGENTS_MD, StringUtils.EMPTY);
-        filesystem.write(RuntimeContext.empty(), WorkspaceConstants.MEMORY_MD, StringUtils.EMPTY);
-        filesystem.write(RuntimeContext.empty(), WorkspaceConstants.TOOLS_JSON, StringUtils.EMPTY);
-        filesystem.write(RuntimeContext.empty(), String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, WorkspaceConstants.KNOWLEDGE_DIR, WorkspaceConstants.KNOWLEDGE_MD), StringUtils.EMPTY);
     }
 
     private AgentConversationEntity buildBasicConversation(
@@ -352,22 +334,21 @@ public class AgentConversationService extends AgentExecuteChannelService<AgentCo
         execution.setToken(token);
         execution.setDeviceIdentified(deviceIdentified);
 
-        AgentConversationEntity conversation = get(IdValueMetadata.of(metadata.getId(), metadata.getValue()), token, deviceIdentified);
+        AgentConversationEntity conversation = get(metadata.getId(), execution);
         PrincipalDetailsConstants.equals(conversation, token);
 
         AbstractFilesystem filesystem = sourceOfTruthFilesystemFactory.getPrincipalFilesystem(execution, CONVERSATIONS_DIR);
         SourceOfTruthFilesystemFactory.deleteFile(filesystem, conversation.getId() + SourceOfTruthFilesystemFactory.JSON_SUFFIX);
         if (!AgentConversationTypeEnum.WORKSPACE_CONVERSATION.equals(conversation.getType())) {
-            agentTranscriptMessageService.deleteByConversation(conversation, execution);
             find(metadata.getValue(), token, deviceIdentified).stream()
                     .filter(item -> Strings.CS.equals(item.getParentId(), conversation.getId()))
                     .forEach(item -> delete(IdValueMetadata.of(item.getId(), metadata.getValue()), token, deviceIdentified));
-        } /*else {
-            agentSseStreamPublishResolver.remove(conversation.getId());
-        }*/
+        } else {
+            agentTranscriptMessageService.deleteByConversation(conversation, execution);
+            getChannelResolver(execution.getChannel()).postDelete(conversation, execution);
+        }
 
     }
-
 
     public Page<AgentMessageEntity> histories(
             PageRequest request,

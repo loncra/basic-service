@@ -7,13 +7,17 @@ import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
 import io.agentscope.harness.agent.skill.WorkspaceSkillRepository;
+import io.agentscope.harness.agent.workspace.WorkspaceConstants;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.config.AiAppConfig;
 import io.github.loncra.basic.service.ai.server.config.ConversationConfig;
+import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatTypeEnum;
+import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
+import io.github.loncra.basic.service.ai.server.resolver.AgentConversationResolver;
 import io.github.loncra.basic.service.ai.server.resolver.AgentRuntimeResolver;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.FilesystemAgentStateStore;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
@@ -21,6 +25,7 @@ import io.github.loncra.basic.service.ai.server.service.ModelSettingService;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.util.AntPathMatcher;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,7 +33,7 @@ import java.util.Map;
 import java.util.function.Function;
 
 @Setter(onMethod_ = {@Autowired})
-public abstract class AbstractAgentRuntimeResolver implements AgentRuntimeResolver {
+public abstract class AbstractAgentExecuteResolver implements AgentRuntimeResolver, AgentConversationResolver {
 
     protected ModelSettingService modelSettingService;
 
@@ -96,5 +101,31 @@ public abstract class AbstractAgentRuntimeResolver implements AgentRuntimeResolv
     public AgentStateStore getAgentStateStore(SourceOfTruthMetadata execution) {
         AbstractFilesystem abstractFilesystem = sourceOfTruthFileSystemFactory.getPrincipalFilesystem(execution);
         return new FilesystemAgentStateStore(abstractFilesystem);
+    }
+
+    @Override
+    public void postCreate(AgentConversationEntity entity, SourceOfTruthMetadata execution) {
+        if (AgentConversationTypeEnum.WORKSPACE_CONVERSATION.equals(entity.getType())) {
+            return;
+        }
+        //String root = entity.getMetadata().get(WORKSPACE_ROOT_METADATA_KEY).toString();
+        AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(execution, entity.getId(), StringUtils.EMPTY);
+
+        filesystem.write(execution.toRuntimeContext(), WorkspaceConstants.AGENTS_MD, StringUtils.EMPTY);
+        filesystem.write(execution.toRuntimeContext(), WorkspaceConstants.MEMORY_MD, StringUtils.EMPTY);
+        filesystem.write(execution.toRuntimeContext(), WorkspaceConstants.TOOLS_JSON, StringUtils.EMPTY);
+        filesystem.write(execution.toRuntimeContext(), String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, WorkspaceConstants.KNOWLEDGE_DIR, WorkspaceConstants.KNOWLEDGE_MD), StringUtils.EMPTY);
+
+    }
+
+    @Override
+    public void postDelete(
+            AgentConversationEntity conversation,
+            SourceOfTruthMetadata execution
+    ) {
+        getAgentStateStore(execution).delete(
+                SourceOfTruthFilesystemFactory.segment(execution.getToken().getName()),
+                conversation.getId()
+        );
     }
 }

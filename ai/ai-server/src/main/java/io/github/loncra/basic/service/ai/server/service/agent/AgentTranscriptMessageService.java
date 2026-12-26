@@ -20,6 +20,7 @@ import io.github.loncra.framework.commons.page.TotalPage;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 import org.springframework.util.MultiValueMap;
@@ -174,6 +175,9 @@ public class AgentTranscriptMessageService {
             AgentMessageEntity message
     ) {
         AbstractFilesystem filesystem = sourceOfTruthFilesystemFactory.getPrincipalFilesystem(execution, MESSAGES_DIR);
+        if (StringUtils.isEmpty(message.getId())) {
+            message.setId(snowflakeIdGenerateService.generateSnowflakeId());
+        }
         SourceOfTruthFilesystemFactory.writeObject(filesystem, message.getId() + SourceOfTruthFilesystemFactory.JSON_SUFFIX, message);
         List<String> messageIds = readMessageIndex(message.getConversationId(), execution);
         if (!messageIds.contains(message.getId())) {
@@ -209,8 +213,7 @@ public class AgentTranscriptMessageService {
             AgentChatMetadata metadata,
             ExecuteStatus status,
             ModelSettingMetadata modelMetadata,
-            AgentConversationEntity conversation,
-            SourceOfTruthMetadata execution
+            AgentConversationEntity conversation
     ) {
         AgentMessageEntity userMessage = CastUtils.of(metadata, AgentMessageEntity.class);
         userMessage.setId(snowflakeIdGenerateService.generateSnowflakeId());
@@ -219,24 +222,19 @@ public class AgentTranscriptMessageService {
         userMessage.setRole(AgentMessageRoleEnum.USER);
         userMessage.setConversationId(conversation.getId());
 
-        //save(execution, userMessage);
-
         return userMessage;
     }
 
     public AgentMessageEntity createAssistantMessage(
-            AgentMessageEntity userMessage,
-            SourceOfTruthMetadata execution
+            AgentMessageEntity userMessage
     ) {
-
+        Objects.requireNonNull(userMessage.getId(), "用户消息的主键 ID 不能为空");
         AgentMessageEntity assistantMessage = CastUtils.of(userMessage, AgentMessageEntity.class, IdEntity.ID_FIELD_NAME);
         assistantMessage.setId(snowflakeIdGenerateService.generateSnowflakeId());
         assistantMessage.setRole(AgentMessageRoleEnum.ASSISTANT);
         assistantMessage.setParentId(userMessage.getId());
         assistantMessage.setContent(new LinkedList<>());
         assistantMessage.setConversationId(userMessage.getConversationId());
-
-        //save(execution, assistantMessage);
 
         return assistantMessage;
     }

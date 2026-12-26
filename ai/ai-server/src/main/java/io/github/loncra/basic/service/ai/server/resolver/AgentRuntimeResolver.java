@@ -6,7 +6,7 @@ import io.github.loncra.basic.service.ai.server.domain.body.AgentChatRequestBody
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 
-public interface AgentRuntimeResolver extends AgentExecuteChannelResolver{
+public interface AgentRuntimeResolver extends AgentExecuteChannelResolver {
 
     String WORKSPACE_KIND_METADATA_KEY = "kind";
 

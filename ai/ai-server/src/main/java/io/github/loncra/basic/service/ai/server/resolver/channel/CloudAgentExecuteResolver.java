@@ -18,7 +18,6 @@ import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecu
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.SandboxTypeEnum;
-import io.github.loncra.basic.service.ai.server.resolver.AgentConversationResolver;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
 import io.github.loncra.basic.service.auth.api.enumerate.TerminalTypeEnum;
 import io.github.loncra.basic.service.commons.enumerate.OwnershipEnum;
@@ -41,10 +40,9 @@ import java.util.function.Function;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class CloudAgentRuntimeResolver extends AbstractAgentRuntimeResolver implements AgentConversationResolver {
+public class CloudAgentExecuteResolver extends AbstractAgentExecuteResolver {
 
     private final Environment environment;
-
 
     @Override
     public ExecutionChannelEnum getChannel() {
@@ -136,7 +134,7 @@ public class CloudAgentRuntimeResolver extends AbstractAgentRuntimeResolver impl
     }
 
     @Override
-    public void preCreateConversation(
+    public void preCreate(
             AgentConversationEntity workspace,
             SourceOfTruthMetadata execution
     ) {

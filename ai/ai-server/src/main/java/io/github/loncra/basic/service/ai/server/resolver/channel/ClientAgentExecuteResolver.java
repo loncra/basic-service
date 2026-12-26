@@ -15,7 +15,6 @@ import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConvers
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
-import io.github.loncra.basic.service.ai.server.resolver.AgentConversationResolver;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.rpc.ClientRpcSandboxFilesystem;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.rpc.RpcFilesystemScope;
@@ -45,7 +44,7 @@ import java.util.function.Function;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class ClientAgentRuntimeResolver extends AbstractAgentRuntimeResolver implements AgentConversationResolver {
+public class ClientAgentExecuteResolver extends AbstractAgentExecuteResolver {
 
     private final SocketServiceClient socketServiceClient;
 
@@ -98,22 +97,8 @@ public class ClientAgentRuntimeResolver extends AbstractAgentRuntimeResolver imp
         SystemException.isTrue(StringUtils.isNotBlank(executeShell), "客户端 [" + execution.getDeviceIdentified() + "] 未上报 executeShell，无法执行客户端任务");
     }
 
-    /*@Override
-    public AgentChatResponseBody chat(
-            AgentChatRequestBody body,
-            AuditAuthenticationToken token,
-            String deviceIdentified
-    ) {
-        SocketSessionMetadata session = getSession(token.getName(), deviceIdentified);
-        SystemException.isTrue(Objects.nonNull(session), "客户端工作空间执行需要桌面客户端在线");
-        String executeShell = Objects.toString(session.getMetadata().get(SocketSessionMetadata.EXECUTE_SHELL_METADATA_NAME), null);
-        SystemException.isTrue(StringUtils.isNotBlank(executeShell), "客户端 [" + deviceIdentified + "] 未上报 executeShell，无法执行客户端任务");
-
-        return super.chat(body, token, deviceIdentified);
-    }*/
-
     @Override
-    public void preCreateConversation(
+    public void preCreate(
             AgentConversationEntity workspace,
             SourceOfTruthMetadata execution
     ) {

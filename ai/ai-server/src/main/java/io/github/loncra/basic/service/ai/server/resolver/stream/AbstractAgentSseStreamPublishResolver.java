@@ -148,8 +148,8 @@ public abstract class AbstractAgentSseStreamPublishResolver implements AgentSseS
                 ServerSentEvent<String> serverSentEvent = content.toServerSentEvent();
                 sink.next(serverSentEvent);
                 if (AgentMessageContentTypeEnum.STREAM_END.getValue().equals(content.getType())) {
-                    sink.complete();
                     remove(conversationId);
+                    sink.complete();
                     return;
                 }
 
