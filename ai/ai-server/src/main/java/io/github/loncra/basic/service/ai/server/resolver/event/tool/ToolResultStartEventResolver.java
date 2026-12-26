@@ -23,7 +23,6 @@ public class ToolResultStartEventResolver extends UpdateToolCallDataResolver {
         content.setId(resultStartEvent.getToolCallId());
         content.setName(resultStartEvent.getToolCallName());
         content.setStatus(AgentBlockStatusEnum.RUNNING);
-        //content.setResultState(ToolResultState.RUNNING);
 
         return List.of(content);
     }
@@ -38,7 +37,6 @@ public class ToolResultStartEventResolver extends UpdateToolCallDataResolver {
             ToolCallBlockContentMetadata content,
             AgentExecutionMetadata execution
     ) {
-        //updateAssistantContent(assistant, context);
         return true;
     }
 }

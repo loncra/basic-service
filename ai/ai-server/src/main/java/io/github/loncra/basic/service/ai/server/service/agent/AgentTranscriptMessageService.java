@@ -3,7 +3,6 @@ package io.github.loncra.basic.service.ai.server.service.agent;
 import com.fasterxml.jackson.core.type.TypeReference;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
-import io.github.loncra.basic.service.ai.server.config.AiAppConfig;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AgentChatMetadata;
@@ -19,7 +18,6 @@ import io.github.loncra.framework.commons.page.PageRequest;
 import io.github.loncra.framework.commons.page.TotalPage;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
@@ -30,7 +28,6 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
 
-@Slf4j
 @Component
 @RequiredArgsConstructor
 public class AgentTranscriptMessageService {
@@ -43,10 +40,7 @@ public class AgentTranscriptMessageService {
 
     private final SnowflakeIdGenerateService snowflakeIdGenerateService;
 
-    private final AiAppConfig aiAppConfig;
-
     public void deleteByConversation(AgentConversationEntity conversation, SourceOfTruthMetadata execution) {
-        //AbstractFilesystem messageIndexFilesystem = sourceOfTruthFilesystemFactory.getPrincipalFilesystem(execution, INDEXES_DIR);
         List<String> indexes = readMessageIndex(conversation.getId(), execution);
 
         AbstractFilesystem messageFilesystem = sourceOfTruthFilesystemFactory.getPrincipalFilesystem(execution, MESSAGES_DIR);
@@ -134,41 +128,6 @@ public class AgentTranscriptMessageService {
         return totalPage ? new TotalPage<>(request, elements, newestFirst.size())
                 : new Page<>(request, elements);
     }
-
-    /*private List<AgentMessageEntity> loadTranscriptMessages(
-            SourceOfTruthMetadata metadata,
-            AgentConversationEntity conversation
-    ) {
-        List<Msg> transcript = readThreadMessages(metadata, conversation);
-        return ThreadTranscriptMessageMapper.toMessages(conversation, transcript);
-    }
-
-    public List<Msg> readThreadMessages(
-            SourceOfTruthMetadata execution,
-            AgentConversationEntity conversation
-    ) {
-        String workspaceId = AgentConversationTypeEnum.WORKSPACE_CONVERSATION.equals(conversation.getType())
-                ? conversation.getParentId()
-                : conversation.getId();
-        AbstractFilesystem filesystem = sourceOfTruthFilesystemFactory.getWorkspaceDataFilesystem(
-                execution,
-                workspaceId,
-                WorkspaceConstants.AGENTS_DIR
-        );
-        RuntimeContext context = RuntimeContext.builder(execution.toRuntimeContext())
-                .sessionId(conversation.getId())
-                .threadId(RuntimeContext.PRIMARY_THREAD_ID)
-                .build();
-        try {
-            String threadId = StringUtils.defaultIfBlank(context.getThreadId(), RuntimeContext.PRIMARY_THREAD_ID);
-            ThreadKey key = new ThreadKey(context.getUserId(), aiAppConfig.getDefaultAgentName(), context.getSessionId(), threadId);
-            ThreadJournal journal = new WorkspaceThreadJournalStore(filesystem).open(key, context);
-            return ThreadHistory.transcript(journal).messages();
-        } catch (Exception e) {
-            log.warn("读取 Thread transcript 失败, sessionId={}", context.getSessionId(), e);
-            return List.of();
-        }
-    }*/
 
     public void save(
             SourceOfTruthMetadata execution,

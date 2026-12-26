@@ -42,12 +42,6 @@ public class RequestStopEventResolver extends AbstractAgentEventResolver<Customi
             AgentExecutionMetadata execution
     ) {
         execution.getConversation().setStatus(AgentChatStatusEnum.REQUEST_STOP);
-        //execution.getAssistantMessage().setStatus(ExecuteStatus.Success);
-        //assistant.setStatus(AgentChatStatusEnum.REQUEST_STOP);
-        //AgentExecutionMetadata execution = Objects.requireNonNull(context.get(AgentExecutionMetadata.class), "找不到执行元数据");
-
-        //AgentRuntimeResolver agentRuntimeResolver = context.get(AgentRuntimeResolver.class);
-        //agentRuntimeResolver.getAgentRecordStore(execution).saveAssistant(assistant);
         return true;
     }
 

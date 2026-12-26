@@ -33,8 +33,6 @@ public class AgentExecutionMetadata extends SourceOfTruthMetadata {
 
     private AgentMessageEntity assistantMessage;
 
-    //private AgentStateStore agentStateStore;
-
     public RuntimeContext toRuntimeContext() {
         return obtainRuntimeContextBuilder()
                 .sessionId(conversation.getId())

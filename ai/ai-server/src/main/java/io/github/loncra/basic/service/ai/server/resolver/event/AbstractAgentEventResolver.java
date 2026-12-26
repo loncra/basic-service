@@ -38,13 +38,4 @@ public abstract class AbstractAgentEventResolver<T extends AbstractAssistantMess
             AgentExecutionMetadata execution
     );
 
-    /*protected void updateAssistantContent(AgentMessageEntity assistant, RuntimeContext context) {
-        AgentExecutionMetadata execution = Objects.requireNonNull(
-                Objects.isNull(context) ? null : context.get(AgentExecutionMetadata.class),
-                "找不到执行元数据，无法持久化助手消息"
-        );
-        AgentRuntimeResolver agentRuntimeResolver = context.get(AgentRuntimeResolver.class);
-        agentRuntimeResolver.getAgentRecordStore(execution).saveAssistant(assistant);
-    }*/
-
 }

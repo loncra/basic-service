@@ -23,11 +23,6 @@ public class ToolResultDataDeltaEventResolver extends AbstractAgentEventResolver
         ToolCallBlockContentMetadata result = new ToolCallBlockContentMetadata();
         result.setId(deltaEvent.getToolCallId());
         result.getOutputParts().add(deltaEvent.getData());
-        /*if (deltaEvent.getData() ToolResultBlock.class.isAssignableFrom(deltaEvent.getData().getClass())) {
-            ToolResultBlock block = CastUtils.cast(deltaEvent.getData());
-            result.setResultState(block.getState());
-            result.setName(block.getName());
-        }*/
         return List.of(result);
     }
 
@@ -48,7 +43,6 @@ public class ToolResultDataDeltaEventResolver extends AbstractAgentEventResolver
 
         execution.getAssistantMessage()
                 .updateContent(toolCallBlock);
-        //updateAssistantContent(assistant, context);
 
         return true;
     }

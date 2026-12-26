@@ -21,7 +21,7 @@ import java.util.Optional;
 
 @Component
 @RequiredArgsConstructor
-public class ClarifyModeManager /*implements AgentToolkitContributor*/ {
+public class ClarifyModeManager {
 
     public static final String GROUP_NAME = "system_clarify";
 

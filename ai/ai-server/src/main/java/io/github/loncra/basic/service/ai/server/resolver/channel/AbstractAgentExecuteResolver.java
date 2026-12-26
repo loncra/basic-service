@@ -10,7 +10,6 @@ import io.agentscope.harness.agent.skill.WorkspaceSkillRepository;
 import io.agentscope.harness.agent.workspace.WorkspaceConstants;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
 import io.github.loncra.basic.service.ai.server.config.AiAppConfig;
-import io.github.loncra.basic.service.ai.server.config.ConversationConfig;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
@@ -42,9 +41,6 @@ public abstract class AbstractAgentExecuteResolver implements AgentRuntimeResolv
     protected SourceOfTruthFilesystemFactory sourceOfTruthFileSystemFactory;
 
     protected List<MiddlewareBase> middlewares;
-
-    @Deprecated
-    protected ConversationConfig conversationConfig;
 
     @Override
     public HarnessAgent createHarnessAgent(AgentExecutionMetadata execution) {
@@ -108,7 +104,6 @@ public abstract class AbstractAgentExecuteResolver implements AgentRuntimeResolv
         if (AgentConversationTypeEnum.WORKSPACE_CONVERSATION.equals(entity.getType())) {
             return;
         }
-        //String root = entity.getMetadata().get(WORKSPACE_ROOT_METADATA_KEY).toString();
         AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(execution, entity.getId(), StringUtils.EMPTY);
 
         filesystem.write(execution.toRuntimeContext(), WorkspaceConstants.AGENTS_MD, StringUtils.EMPTY);

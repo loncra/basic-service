@@ -32,7 +32,6 @@ public class AiAppConfig {
 
     private Map<String, Map<String, Object>> modelConfig = new LinkedHashMap<>();
 
-    /*private Workspace workspace = new Workspace();*/
     private SandboxTypeEnum sandboxType = SandboxTypeEnum.DIRECTORY;
 
     private int storeMaxFileSizeMb = 10;

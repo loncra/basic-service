@@ -30,7 +30,7 @@ import java.util.List;
 @Data
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true)
-public class AgentMessageEntity extends AgentChatMetadata implements VersionEntity<Integer, String>, /*AuditPrincipal, TenantEntity<String>,*/ Tree<String, AgentMessageEntity> {
+public class AgentMessageEntity extends AgentChatMetadata implements VersionEntity<Integer, String>, Tree<String, AgentMessageEntity> {
 
     @Serial
     private static final long serialVersionUID = -5121909839700678113L;
@@ -49,15 +49,8 @@ public class AgentMessageEntity extends AgentChatMetadata implements VersionEnti
 
     private ExecuteStatus status = ExecuteStatus.Pending;
 
-    /*@Deprecated
-    private AgentChatStatusEnum status;*/
-
     @TableField(typeHandler = JacksonJsonTypeHandler.class)
     private ModelSettingMetadata model;
-
-    /*private String principal;
-
-    private String tenantId;*/
 
     private String parentId;
 

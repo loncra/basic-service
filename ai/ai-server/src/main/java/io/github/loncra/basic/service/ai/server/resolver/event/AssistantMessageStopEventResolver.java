@@ -32,13 +32,9 @@ public class AssistantMessageStopEventResolver implements AgentEventResolver {
             AgentExecutionMetadata execution,
             AgentEvent event
     ) {
-        //AgentRuntimeResolver agentRuntimeResolver = context.get(AgentRuntimeResolver.class);
-
         AssistantMessageStopEvent stopEvent = CastUtils.cast(event);
-        //assistant.setStatus(AgentChatStatusEnum.STOPPED);
         execution.getConversation().setStatus(AgentChatStatusEnum.STOPPED);
         agentConversationService.save(execution.getConversation(), execution);
-        //agentRuntimeResolver.getAgentRecordStore(execution).saveAssistant(assistant);
         agentConversationService.getAgentTranscriptMessageService().save(execution, execution.getAssistantMessage());
 
         CustomizeMetadata metadata = new CustomizeMetadata();

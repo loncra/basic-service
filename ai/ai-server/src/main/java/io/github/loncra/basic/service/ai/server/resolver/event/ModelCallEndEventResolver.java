@@ -41,10 +41,6 @@ public class ModelCallEndEventResolver implements AgentEventResolver {
             usage.setUsageType(usageType);
         }
         execution.getAssistantMessage().saveAgentTokenUsageMetadata(usage);
-        //AgentExecutionMetadata execution = context.get(AgentExecutionMetadata.class);
-
-        //AgentRuntimeResolver agentRuntimeResolver = context.get(AgentRuntimeResolver.class);
-        //agentRuntimeResolver.getAgentRecordStore(execution).saveAssistant(assistant);
 
         usage.setAssistantMessageId(execution.getAssistantMessage().getId());
 

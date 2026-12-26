@@ -51,8 +51,6 @@ public class AgentConversationService extends AgentExecuteChannelService<AgentCo
 
     private final ConversationConfig conversationConfig;
 
-    //private final AgentSseStreamPublishResolver agentSseStreamPublishResolver;
-
     private final SourceOfTruthFilesystemFactory sourceOfTruthFilesystemFactory;
 
     private final SnowflakeIdGenerateService snowflakeIdGenerateService;
@@ -416,7 +414,6 @@ public class AgentConversationService extends AgentExecuteChannelService<AgentCo
         entity.setName(StringUtils.defaultIfEmpty(name, conversationConfig.getNewConversation()));
         entity.setStatus(AgentChatStatusEnum.READY);
 
-        //save(entity, execution.getToken(), execution.getDeviceIdentified());
         return entity;
     }
 }

@@ -28,7 +28,6 @@ public class AgentStartEventResolver implements AgentEventResolver {
     ) {
         AgentStatusContentMetadata result = new AgentStatusContentMetadata();
         result.setId(execution.getConversation().getId());
-        //result.setStatus(assistant.getStatus());
         result.setStatus(AgentChatStatusEnum.RUNNING);
         result.setAssistantMessageId(execution.getAssistantMessage().getId());
 

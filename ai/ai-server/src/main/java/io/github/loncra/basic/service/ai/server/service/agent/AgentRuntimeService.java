@@ -209,7 +209,6 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
             Msg msg = Msg.builderForRole(MsgRole.USER)
                     .metadata(metadata)
                     .build();
-            //resolver.getAgentRecordStore(execution).saveAssistant(execution.getAssistantMessage());
             flux = Flux.using(
                     () -> resolver.createHarnessAgent(execution),
                     agent -> executeAgentStreamEvents(agent, List.of(msg), execution),
@@ -237,7 +236,7 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
                         () -> resolver.createHarnessAgent(execution),
                         agent -> executeAgentStreamEvents(
                                 agent,
-                                List.of(createUserMentionMsg(agent, execution)),
+                                List.of(createUserMentionMsg(execution)),
                                 execution
                         ),
                         HarnessAgent::close
@@ -406,7 +405,6 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
             RuntimeContext context
     ) {
         AgentExecutionMetadata execution = context.get(AgentExecutionMetadata.class);
-        //AgentMessageEntity assistant = context.get(AgentExecutionMetadata.class).getAssistantMessage();
         if (log.isDebugEnabled()) {
             log.debug("助手消息 [{}] 收到事件 {}", execution.getAssistantMessage().getId(), CastUtils.convertValue(event, CastUtils.MAP_TYPE_REFERENCE));
         }
@@ -582,7 +580,6 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
         agentExecution.setUserMessage(userMessage);
         agentExecution.setAssistantMessage(assistant);
         agentExecution.setWorkspace(workspace);
-        //agentExecution.setAgentStateStore(getChannelResolver(execution.getChannel()).getAgentStateStore(execution));
 
         return agentExecution;
     }

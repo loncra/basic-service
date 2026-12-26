@@ -42,7 +42,6 @@ public class ToolResultEndEventResolver extends UpdateToolCallDataResolver {
             ToolCallBlockContentMetadata content,
             AgentExecutionMetadata execution
     ) {
-        //updateAssistantContent(assistant, context);
         return true;
     }
 }

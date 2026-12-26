@@ -31,7 +31,6 @@ public abstract class AbstractAgentTextEndContentResolver extends AbstractAgentE
         metadata.setStatus(content.getStatus());
 
         execution.getAssistantMessage().updateContent(metadata);
-        //updateAssistantContent(assistant, context);
         return true;
     }
 

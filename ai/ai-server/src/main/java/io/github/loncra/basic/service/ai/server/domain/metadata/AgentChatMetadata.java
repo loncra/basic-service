@@ -1,7 +1,6 @@
 package io.github.loncra.basic.service.ai.server.domain.metadata;
 
 import com.baomidou.mybatisplus.annotation.TableField;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.core.type.TypeReference;
 import io.agentscope.core.event.ConfirmResult;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.AgentTokenUsageMetadata;
@@ -10,14 +9,14 @@ import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageCont
 import io.github.loncra.basic.service.commons.domain.metadata.chat.TextMessageMetadata;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.enumerate.ValueEnum;
-import io.github.loncra.framework.commons.exception.SystemException;
 import io.github.loncra.framework.commons.id.IdEntity;
 import io.github.loncra.framework.commons.id.metadata.TypeIdNameMetadata;
 import io.github.loncra.framework.commons.minio.ObjectWriteResult;
 import io.github.loncra.framework.mybatis.handler.JacksonJsonTypeHandler;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
-import lombok.*;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.collections4.MapUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -69,18 +68,6 @@ public class AgentChatMetadata implements Serializable {
      */
     @TableField(typeHandler = JacksonJsonTypeHandler.class)
     private Map<String, Object> metadata = new LinkedHashMap<>();
-
-    @JsonIgnore
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    @TableField(exist = false)
-    private String contentJson;
-
-    @JsonIgnore
-    @Getter(AccessLevel.NONE)
-    @Setter(AccessLevel.NONE)
-    @TableField(exist = false)
-    private String metadataJson;
 
     public <T extends AbstractAssistantMessageContentMetadata> List<T> obtainBlock(String id) {
         List<Map<String, Object>> contents = getContent().stream()
@@ -144,10 +131,6 @@ public class AgentChatMetadata implements Serializable {
         return result;
     }
 
-    /*public String obtainContentJsonString() {
-        return StringUtils.defaultIfEmpty(contentJson, UrlUtils.HTTP_PATH_VARIABLE_START + UrlUtils.HTTP_PATH_VARIABLE_END);
-    }*/
-
     public void updateContent(AbstractAssistantMessageContentMetadata item) {
         Optional<Map<String, Object>> optional = getContent().stream()
                 .filter(block -> Objects.equals(item.getId(), block.get(IdEntity.ID_FIELD_NAME)))
@@ -162,7 +145,6 @@ public class AgentChatMetadata implements Serializable {
         }
 
         block.putAll(CastUtils.convertValue(item, CastUtils.MAP_TYPE_REFERENCE));
-        contentJson = SystemException.convertSupplier(() -> CastUtils.getObjectMapper().writeValueAsString(content));
     }
 
     public String getLastSseEventId() {
@@ -206,27 +188,19 @@ public class AgentChatMetadata implements Serializable {
         }
 
         metadata.put(TOKEN_USAGE_KEY, agentTokenUsageMetadata);
-        metadataJson = SystemException.convertSupplier(() -> CastUtils.getObjectMapper().writeValueAsString(metadata));
     }
 
     public void saveUserConfirmResultMetadata(List<ConfirmResult> confirmResults) {
         metadata.put(USER_CONFIRM_RESULT_KEY, confirmResults);
-        metadataJson = SystemException.convertSupplier(() -> CastUtils.getObjectMapper().writeValueAsString(metadata));
     }
-
-    /*public String obtainMetadataJsonString() {
-        return StringUtils.defaultIfEmpty(metadataJson, UrlUtils.HTTP_PATH_VARIABLE_START + UrlUtils.HTTP_PATH_VARIABLE_END);
-    }*/
 
     public List<ConfirmResult> obtainUserConfirmResultMetadataThenRemove() {
         List<ConfirmResult> result = CastUtils.convertValue(metadata.get(USER_CONFIRM_RESULT_KEY), new TypeReference<>() { });
         metadata.remove(USER_CONFIRM_RESULT_KEY);
-        metadataJson = SystemException.convertSupplier(() -> CastUtils.getObjectMapper().writeValueAsString(metadata));
         return result;
     }
 
     public void setModelCallStartTimeMetadata(Instant startTime) {
         metadata.put(MODEL_CALL_START_TIME, startTime);
-        metadataJson = SystemException.convertSupplier(() -> CastUtils.getObjectMapper().writeValueAsString(metadata));
     }
 }

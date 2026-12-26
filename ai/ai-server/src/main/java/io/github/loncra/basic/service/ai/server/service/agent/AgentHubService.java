@@ -51,8 +51,6 @@ public class AgentHubService {
 
     private final UserPluginInstallManager userPluginInstallManager;
 
-    //private final AgentRuntimeService agentRuntimeService;
-
     private final AgentConversationService agentConversationService;
 
     @Concurrent(value = CONCURRENT_PREFIX + "plugin:[#token.name]")

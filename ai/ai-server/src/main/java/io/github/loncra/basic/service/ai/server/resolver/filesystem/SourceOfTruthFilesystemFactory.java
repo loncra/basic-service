@@ -40,15 +40,6 @@ public class SourceOfTruthFilesystemFactory {
 
     public static final String WORKSPACE_DIR = "workspace";
 
-    @Deprecated
-    public static final String CONVERSATIONS_DIR = "conversations";
-
-    @Deprecated
-    public static final String MESSAGES_DIR = "messages";
-
-    @Deprecated
-    public static final String INDEXES_DIR = "indexes";
-
     public static final String STATE_DIR = "state";
 
     public static final String JSON_SUFFIX = ".json";
@@ -147,12 +138,6 @@ public class SourceOfTruthFilesystemFactory {
         return getPrincipalFilesystem(execution, String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, relativePath, append));
     }
 
-    /*public AbstractFilesystem getConversationFilesystem(
-            SourceOfTruthMetadata execution
-    ) {
-        return getPrincipalFilesystem(execution, CONVERSATIONS_DIR);
-    }*/
-
     public AbstractFilesystem getSourceOfTruthFileSystem(
             SourceOfTruthMetadata execution,
             String relativePath
@@ -163,20 +148,6 @@ public class SourceOfTruthFilesystemFactory {
                 .orElseThrow(() -> new SystemException("找不到类型为 [" + execution.getChannel() + "] 的文件系统解析器"))
                 .getSourceOfTruthFileSystem(execution, relativePath);
     }
-
-    /*public String getWorkspaceDir(
-            AgentConversationEntity workspace
-    ) {
-        String baseStore;
-        if (OwnershipEnum.USER.equals(workspace.getOwnership())) {
-            baseStore = segment(workspace.getPrincipal());
-        } else if (OwnershipEnum.ENTERPRISE.equals(workspace.getOwnership())) {
-            baseStore = segment(workspace.getTenantId());
-        } else {
-            throw new SystemException("不支持 [" + workspace.getOwnership() + "] 的获取工作空间目录操作");
-        }
-        return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, baseStore, getWorkspaceDir(workspace.getId()));
-    }*/
 
     public static String getWorkspaceDir(String workspaceId) {
         return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, WORKSPACE_DIR, workspaceId);
@@ -192,19 +163,6 @@ public class SourceOfTruthFilesystemFactory {
 
     public static String getStateSession(String sessionId) {
         return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, STATE_DIR, segment(sessionId));
-    }
-
-    @Deprecated
-    public static String getConversationFile(String conversationId) {
-        return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, CONVERSATIONS_DIR, conversationId + JSON_SUFFIX);
-    }
-
-    public static String getMessageFile(String messageId) {
-        return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, MESSAGES_DIR, messageId + JSON_SUFFIX);
-    }
-
-    public static String getMessageIndexFile(String conversationId) {
-        return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, INDEXES_DIR, conversationId + JSON_SUFFIX);
     }
 
     public static String getStateFile(

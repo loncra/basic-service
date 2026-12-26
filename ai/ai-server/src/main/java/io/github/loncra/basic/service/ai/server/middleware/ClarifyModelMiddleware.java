@@ -59,7 +59,6 @@ public class ClarifyModelMiddleware implements MiddlewareBase {
         if (CollectionUtils.isEmpty(policies)) {
             return next.apply(input);
         }
-        //AgentExecutionMetadata execution = ctx.get(AgentExecutionMetadata.class);
         AgentStateStore agentStateStore = ctx.get(AgentStateStore.class);
         ClarifyModeContextState clarifyModeContextState = manager.getOrCreateClarifyModeContextState(
                 ctx.getUserId(),
