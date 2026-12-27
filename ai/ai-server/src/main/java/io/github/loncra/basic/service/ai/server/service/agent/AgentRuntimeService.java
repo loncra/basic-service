@@ -5,6 +5,7 @@ import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEndEvent;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.event.ConfirmResult;
+import io.agentscope.core.journal.ThreadJournalStore;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.ToolCallState;
@@ -274,6 +275,7 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
 
         RuntimeContext context = execution.toRuntimeContext();
         context.put(AgentStateStore.class, getChannelResolver(execution.getChannel()).getAgentStateStore(execution));
+        context.put(ThreadJournalStore.class, getChannelResolver(execution.getChannel()).getThreadJournalStore(execution));
         return agent.streamEvents(messages, context)
                 .concatMap(e -> ReactorContextUtils.deferContextual(convertEventToMessageContent(e, context)))
                 .filter(Objects::nonNull)

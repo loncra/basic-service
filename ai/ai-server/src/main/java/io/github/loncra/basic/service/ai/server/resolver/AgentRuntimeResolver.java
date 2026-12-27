@@ -1,5 +1,6 @@
 package io.github.loncra.basic.service.ai.server.resolver;
 
+import io.agentscope.core.journal.ThreadJournalStore;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatRequestBody;
@@ -17,6 +18,8 @@ public interface AgentRuntimeResolver extends AgentExecuteChannelResolver {
     HarnessAgent createHarnessAgent(AgentExecutionMetadata execution);
 
     AgentStateStore getAgentStateStore(SourceOfTruthMetadata execution);
+
+    ThreadJournalStore getThreadJournalStore(SourceOfTruthMetadata execution);
 
     default void preChat(
             AgentChatRequestBody body,

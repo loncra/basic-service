@@ -1,11 +1,13 @@
 package io.github.loncra.basic.service.ai.server.resolver.channel;
 
+import io.agentscope.core.journal.ThreadJournalStore;
 import io.agentscope.core.middleware.MiddlewareBase;
 import io.agentscope.core.model.Model;
 import io.agentscope.core.skill.repository.AgentSkillRepository;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.filesystem.AbstractFilesystem;
+import io.agentscope.harness.agent.journal.WorkspaceThreadJournalStore;
 import io.agentscope.harness.agent.skill.WorkspaceSkillRepository;
 import io.agentscope.harness.agent.workspace.WorkspaceConstants;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
@@ -65,6 +67,7 @@ public abstract class AbstractAgentExecuteResolver implements AgentRuntimeResolv
                 .disableWebTools()
                 .enableMetaTool(true)
                 .disableDefaultWorkspaceSkills()
+                .threadJournalStore(getThreadJournalStore(execution))
                 .stateStore(getAgentStateStore(execution))
                 .compaction(aiAppConfig.toCompactionConfig())
                 .skillRepositories(getAgentSkillRepositories(execution))
@@ -94,6 +97,13 @@ public abstract class AbstractAgentExecuteResolver implements AgentRuntimeResolv
         return routes;
     }
 
+    @Override
+    public ThreadJournalStore getThreadJournalStore(SourceOfTruthMetadata execution) {
+        AbstractFilesystem abstractFilesystem = sourceOfTruthFileSystemFactory.getPrincipalFilesystem(execution);
+        return new WorkspaceThreadJournalStore(abstractFilesystem);
+    }
+
+    @Override
     public AgentStateStore getAgentStateStore(SourceOfTruthMetadata execution) {
         AbstractFilesystem abstractFilesystem = sourceOfTruthFileSystemFactory.getPrincipalFilesystem(execution);
         return new FilesystemAgentStateStore(abstractFilesystem);
