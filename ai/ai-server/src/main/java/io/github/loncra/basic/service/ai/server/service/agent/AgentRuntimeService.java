@@ -283,7 +283,6 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
     }
 
     private Msg createUserMentionMsg(
-            HarnessAgent agent,
             AgentExecutionMetadata execution
     ) {
         /*AgentMessageEntity assistant = execution.getAssistantMessage();
