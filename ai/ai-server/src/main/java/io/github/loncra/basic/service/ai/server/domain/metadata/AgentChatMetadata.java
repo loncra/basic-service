@@ -3,6 +3,7 @@ package io.github.loncra.basic.service.ai.server.domain.metadata;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.fasterxml.jackson.core.type.TypeReference;
 import io.agentscope.core.event.ConfirmResult;
+import io.github.loncra.basic.service.ai.server.domain.metadata.clarify.QuestionnaireResumeMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.AgentTokenUsageMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatTypeEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
@@ -34,6 +35,8 @@ public class AgentChatMetadata implements Serializable {
     public static final String TOKEN_USAGE_KEY = "tokenUsage";
 
     public static final String USER_CONFIRM_RESULT_KEY = "userConfirmResult";
+
+    public static final String QUESTIONNAIRE_RESULT_KEY = "questionnaireResult";
 
     public static final String MODEL_CALL_START_TIME = "modelCallStartTime";
 
@@ -197,6 +200,19 @@ public class AgentChatMetadata implements Serializable {
     public List<ConfirmResult> obtainUserConfirmResultMetadataThenRemove() {
         List<ConfirmResult> result = CastUtils.convertValue(metadata.get(USER_CONFIRM_RESULT_KEY), new TypeReference<>() { });
         metadata.remove(USER_CONFIRM_RESULT_KEY);
+        return result;
+    }
+
+    public void saveQuestionnaireResultMetadata(QuestionnaireResumeMetadata questionnaireResult) {
+        metadata.put(QUESTIONNAIRE_RESULT_KEY, questionnaireResult);
+    }
+
+    public QuestionnaireResumeMetadata obtainQuestionnaireResultMetadataThenRemove() {
+        QuestionnaireResumeMetadata result = CastUtils.convertValue(
+                metadata.get(QUESTIONNAIRE_RESULT_KEY),
+                QuestionnaireResumeMetadata.class
+        );
+        metadata.remove(QUESTIONNAIRE_RESULT_KEY);
         return result;
     }
 

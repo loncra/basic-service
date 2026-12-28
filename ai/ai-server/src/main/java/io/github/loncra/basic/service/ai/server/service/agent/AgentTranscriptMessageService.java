@@ -216,4 +216,27 @@ public class AgentTranscriptMessageService {
         }
         return get(messages.getLast(), metadata);
     }
+
+    public AgentMessageEntity getPreviousAssistant(
+            String conversationId,
+            String currentAssistantId,
+            SourceOfTruthMetadata metadata
+    ) {
+        List<String> messages = readMessageIndex(conversationId, metadata);
+        boolean seenCurrent = false;
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            AgentMessageEntity message = get(messages.get(i), metadata);
+            if (message == null) {
+                continue;
+            }
+            if (currentAssistantId.equals(message.getId())) {
+                seenCurrent = true;
+                continue;
+            }
+            if (seenCurrent && AgentMessageRoleEnum.ASSISTANT.equals(message.getRole())) {
+                return message;
+            }
+        }
+        return null;
+    }
 }

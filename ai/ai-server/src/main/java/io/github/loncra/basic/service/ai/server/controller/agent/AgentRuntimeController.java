@@ -2,10 +2,7 @@ package io.github.loncra.basic.service.ai.server.controller.agent;
 
 
 import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatRequestBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatResponseBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentResumeRequestBody;
+import io.github.loncra.basic.service.ai.server.domain.body.*;
 import io.github.loncra.basic.service.ai.server.service.agent.AgentRuntimeService;
 import io.github.loncra.basic.service.auth.api.enumerate.ResourceTypeEnum;
 import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
@@ -14,6 +11,7 @@ import io.github.loncra.framework.commons.RestResult;
 import io.github.loncra.framework.security.plugin.Plugin;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import io.github.loncra.framework.spring.web.device.DeviceUtils;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
@@ -38,6 +36,7 @@ public class AgentRuntimeController {
 
     @PostMapping
     public AgentChatResponseBody chat(
+            @Valid
             @RequestBody
             AgentChatRequestBody body,
             @CurrentSecurityContext
@@ -56,6 +55,7 @@ public class AgentRuntimeController {
 
     @PutMapping
     public AgentChatBasicResponseBody resume(
+            @Valid
             @RequestBody
             AgentResumeRequestBody body,
             @CurrentSecurityContext
@@ -65,6 +65,24 @@ public class AgentRuntimeController {
     ) {
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
         return agentRuntimeService.resume(
+                body,
+                token,
+                deviceIdentified
+        );
+    }
+
+    @PostMapping("/questionnaire")
+    public AgentChatBasicResponseBody questionnaire(
+            @Valid
+            @RequestBody
+            AgentQuestionnaireRequestBody body,
+            @CurrentSecurityContext
+            SecurityContext securityContext,
+            @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
+            String deviceIdentified
+    ) {
+        AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
+        return agentRuntimeService.questionnaire(
                 body,
                 token,
                 deviceIdentified

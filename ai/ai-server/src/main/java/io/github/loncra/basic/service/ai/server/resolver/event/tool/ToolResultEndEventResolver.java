@@ -25,11 +25,21 @@ public class ToolResultEndEventResolver extends UpdateToolCallDataResolver {
         ToolCallBlockContentMetadata result = new ToolCallBlockContentMetadata();
         result.setId(endEvent.getToolCallId());
         result.setName(endEvent.getToolCallName());
-        result.setStatus(ToolResultState.SUCCESS.equals(endEvent.getState()) ? AgentBlockStatusEnum.DONE : AgentBlockStatusEnum.FAILED);
+        result.setStatus(resolveStatus(endEvent.getState()));
         result.setEndTime(Instant.now());
         result.setResultState(endEvent.getState());
 
         return List.of(result);
+    }
+
+    private AgentBlockStatusEnum resolveStatus(ToolResultState state) {
+        if (ToolResultState.SUCCESS.equals(state)) {
+            return AgentBlockStatusEnum.DONE;
+        }
+        if (ToolResultState.SUSPENDED.equals(state)) {
+            return AgentBlockStatusEnum.PENDING;
+        }
+        return AgentBlockStatusEnum.FAILED;
     }
 
     @Override

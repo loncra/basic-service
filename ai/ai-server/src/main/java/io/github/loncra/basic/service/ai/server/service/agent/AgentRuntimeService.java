@@ -6,20 +6,19 @@ import io.agentscope.core.event.AgentEndEvent;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.event.ConfirmResult;
 import io.agentscope.core.journal.ThreadJournalStore;
-import io.agentscope.core.message.Msg;
-import io.agentscope.core.message.MsgRole;
-import io.agentscope.core.message.ToolCallState;
-import io.agentscope.core.message.ToolUseBlock;
+import io.agentscope.core.message.*;
 import io.agentscope.core.state.AgentState;
 import io.agentscope.core.state.AgentStateStore;
+import io.agentscope.core.util.MessageUtils;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
+import io.github.loncra.basic.service.ai.api.enumerate.AgentBlockStatusEnum;
+import io.github.loncra.basic.service.ai.server.config.AiAppConfig;
 import io.github.loncra.basic.service.ai.server.config.StreamConfig;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatRequestBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatResponseBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentResumeRequestBody;
+import io.github.loncra.basic.service.ai.server.domain.ClarifyAskRecord;
+import io.github.loncra.basic.service.ai.server.domain.ClarifyModeContextState;
+import io.github.loncra.basic.service.ai.server.domain.body.*;
 import io.github.loncra.basic.service.ai.server.domain.entity.ModelSettingEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
@@ -27,13 +26,13 @@ import io.github.loncra.basic.service.ai.server.domain.metadata.AbstractAssistan
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecuteMessageMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.clarify.QuestionnaireReceiptMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.clarify.QuestionnaireResumeMetadata;
+import io.github.loncra.basic.service.ai.server.domain.metadata.clarify.QuestionnaireSubmissionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.AgentStatusContentMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.CustomizeMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.ToolCallBlockContentMetadata;
-import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusEnum;
-import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
-import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
-import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageRoleEnum;
+import io.github.loncra.basic.service.ai.server.enumerate.agent.*;
 import io.github.loncra.basic.service.ai.server.interceptor.AgentStreamEventInterceptor;
 import io.github.loncra.basic.service.ai.server.resolver.AgentEventResolver;
 import io.github.loncra.basic.service.ai.server.resolver.AgentRuntimeResolver;
@@ -42,6 +41,7 @@ import io.github.loncra.basic.service.ai.server.resolver.event.AbstractAgentEven
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.FilesystemAgentStateStore;
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
 import io.github.loncra.basic.service.ai.server.service.ModelSettingService;
+import io.github.loncra.basic.service.ai.server.tool.ClarifyModeManager;
 import io.github.loncra.basic.service.ai.server.utils.ReactorContextUtils;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
 import io.github.loncra.basic.service.commons.constants.SystemConstants;
@@ -57,6 +57,7 @@ import io.github.loncra.framework.spring.security.core.authentication.token.Audi
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.NonNull;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Component;
@@ -84,6 +85,8 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
     private final AgentConversationService agentConversationService;
 
     private final ModelSettingService modelSettingService;
+
+    private final ClarifyModeManager clarifyModeManager;
 
     private ModelSettingMetadata resolveModelMetadata(Long modelId) {
         ModelSettingEntity model = Objects.requireNonNull(modelSettingService.get(modelId), "找不到 ID 为 [" + modelId + "] 的模型数据");
@@ -128,7 +131,8 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
         }
 
         ExecuteStatus status = ExecuteStatus.Pending;
-        if (!AgentChatStatusEnum.EXECUTE_STATUS.contains(conversation.getStatus())) {
+        if (!AgentChatStatusEnum.RUNNING.equals(conversation.getStatus())
+                && !AgentChatStatusEnum.REJECT_ALL.equals(conversation.getStatus())) {
             status = ExecuteStatus.Processing;
         }
 
@@ -203,8 +207,22 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
         AgentRuntimeResolver resolver = getChannelResolver(execution.getChannel());
 
         Flux<AbstractAssistantMessageContentMetadata> flux;
-        if (AgentChatStatusEnum.REQUEST_STOP.equals(execution.getConversation().getStatus())) {
-            List<ConfirmResult> confirmResults = execution.getAssistantMessage().obtainUserConfirmResultMetadataThenRemove();
+        QuestionnaireResumeMetadata questionnaireResult = execution.getAssistantMessage().obtainQuestionnaireResultMetadataThenRemove();
+        List<ConfirmResult> resumeConfirmResults = execution.getAssistantMessage().obtainUserConfirmResultMetadataThenRemove();
+        if (questionnaireResult != null && StringUtils.isNotBlank(questionnaireResult.getOutput())) {
+            Msg msg = Msg.builderForRole(MsgRole.TOOL)
+                    .content(createQuestionnaireToolResult(questionnaireResult))
+                    .build();
+            flux = Flux.using(
+                    () -> resolver.createHarnessAgent(execution),
+                    agent -> executeAgentStreamEvents(agent, List.of(msg), execution),
+                    HarnessAgent::close
+            );
+        } else if (CollectionUtils.isNotEmpty(resumeConfirmResults)
+                || AgentChatStatusEnum.REQUEST_STOP.equals(execution.getConversation().getStatus())) {
+            List<ConfirmResult> confirmResults = CollectionUtils.isNotEmpty(resumeConfirmResults)
+                    ? resumeConfirmResults
+                    : execution.getAssistantMessage().obtainUserConfirmResultMetadataThenRemove();
             Map<String, Object> metadata = new LinkedHashMap<>();
             metadata.put(Msg.METADATA_CONFIRM_RESULTS, confirmResults);
             Msg msg = Msg.builderForRole(MsgRole.USER)
@@ -216,33 +234,16 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
                     HarnessAgent::close
             );
         } else {
-            flux = Flux.empty();
-            List<ConfirmResult> confirmResults = createRejectConfirmResults(execution);
-            if (CollectionUtils.isNotEmpty(confirmResults)) {
-                execution.getConversation().setStatus(AgentChatStatusEnum.REJECT_ALL);
-                agentConversationService.save(execution.getConversation(), execution);
-                Msg confirmMsg = Msg.builder()
-                        .role(MsgRole.USER)
-                        .metadata(Map.of(Msg.METADATA_CONFIRM_RESULTS, confirmResults))
-                        .build();
-                Flux<AbstractAssistantMessageContentMetadata> thenMany = Flux.using(
-                        () -> resolver.createHarnessAgent(execution),
-                        agent -> executeAgentStreamEvents(agent, List.of(confirmMsg), execution),
-                        HarnessAgent::close
-                );
-                flux = flux.thenMany(ReactorContextUtils.deferContextual(thenMany));
-            }
-            else {
-                flux = Flux.using(
-                        () -> resolver.createHarnessAgent(execution),
-                        agent -> executeAgentStreamEvents(
-                                agent,
-                                List.of(createUserMentionMsg(execution)),
-                                execution
-                        ),
-                        HarnessAgent::close
-                );
-            }
+            flux = closeWaitingExecution(execution, resolver)
+                    .concatWith(ReactorContextUtils.deferContextual(Flux.using(
+                            () -> resolver.createHarnessAgent(execution),
+                            agent -> executeAgentStreamEvents(
+                                    agent,
+                                    List.of(createUserMentionMsg(execution)),
+                                    execution
+                            ),
+                            HarnessAgent::close
+                    )));
         }
 
         ReactorContextUtils.captureContext(flux, Map.of(AgentExecutionMetadata.class, execution))
@@ -254,14 +255,180 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
                 );
     }
 
-    private List<ConfirmResult> createRejectConfirmResults(
+    private Flux<AbstractAssistantMessageContentMetadata> closeWaitingExecution(
+            AgentExecutionMetadata execution,
+            AgentRuntimeResolver resolver
+    ) {
+        AgentMessageEntity previousAssistant = agentConversationService.getAgentTranscriptMessageService()
+                .getPreviousAssistant(
+                        execution.getConversation().getId(),
+                        execution.getAssistantMessage().getId(),
+                        execution
+                );
+        List<ConfirmResult> confirmResults = createRejectConfirmResults(previousAssistant);
+        ToolUseBlock pendingClarifyAsk = findPendingClarifyAsk(execution);
+        if (CollectionUtils.isEmpty(confirmResults) && pendingClarifyAsk == null) {
+            return Flux.empty();
+        }
+
+        return Flux.deferContextual(ctx -> closeWaitingStream(
+                execution,
+                resolver,
+                previousAssistant,
+                confirmResults,
+                pendingClarifyAsk
+        ));
+    }
+
+    private Flux<AbstractAssistantMessageContentMetadata> closeWaitingStream(
+            AgentExecutionMetadata execution,
+            AgentRuntimeResolver resolver,
+            AgentMessageEntity previousAssistant,
+            List<ConfirmResult> confirmResults,
+            ToolUseBlock pendingClarifyAsk
+    ) {
+        AgentMessageEntity currentAssistant = execution.getAssistantMessage();
+        if (previousAssistant != null) {
+            execution.setAssistantMessage(previousAssistant);
+        }
+
+        Flux<AbstractAssistantMessageContentMetadata> flux = Flux.empty();
+        if (CollectionUtils.isNotEmpty(confirmResults)) {
+            flux = flux.concatWith(rejectWaitingConfirm(execution, resolver, confirmResults));
+        }
+        if (pendingClarifyAsk != null) {
+            flux = flux.concatWith(cancelWaitingClarify(execution, resolver, pendingClarifyAsk));
+        }
+        return flux.concatWith(restoreWaitingExecution(execution, previousAssistant, currentAssistant));
+    }
+
+    private Flux<AbstractAssistantMessageContentMetadata> rejectWaitingConfirm(
+            AgentExecutionMetadata execution,
+            AgentRuntimeResolver resolver,
+            List<ConfirmResult> confirmResults
+    ) {
+        execution.getConversation().setStatus(AgentChatStatusEnum.REJECT_ALL);
+        agentConversationService.save(execution.getConversation(), execution);
+        Msg confirmMsg = Msg.builder()
+                .role(MsgRole.USER)
+                .metadata(Map.of(Msg.METADATA_CONFIRM_RESULTS, confirmResults))
+                .build();
+        return executeMessages(resolver, List.of(confirmMsg), execution);
+    }
+
+    private Flux<AbstractAssistantMessageContentMetadata> cancelWaitingClarify(
+            AgentExecutionMetadata execution,
+            AgentRuntimeResolver resolver,
+            ToolUseBlock pendingClarifyAsk
+    ) {
+        clarifyModeManager.skip(getFullRuntimeContext(execution));
+        String text = SystemException.convertSupplier(() -> CastUtils.getObjectMapper().writeValueAsString(createCancelledReceipt()));
+        Msg cancelMsg = Msg.builderForRole(MsgRole.TOOL)
+                .content(ToolResultBlock.text(text)
+                        .withIdAndName(pendingClarifyAsk.getId(), pendingClarifyAsk.getName())
+                        .withState(ToolResultState.INTERRUPTED))
+                .build();
+        return executeMessages(resolver, List.of(cancelMsg), execution);
+    }
+
+    private Flux<AbstractAssistantMessageContentMetadata> restoreWaitingExecution(
+            AgentExecutionMetadata execution,
+            AgentMessageEntity previousAssistant,
+            AgentMessageEntity currentAssistant
+    ) {
+        return Flux.defer(() -> {
+            if (previousAssistant != null) {
+                agentConversationService.getAgentTranscriptMessageService().save(execution, previousAssistant);
+                execution.setAssistantMessage(currentAssistant);
+            }
+            execution.getConversation().setStatus(AgentChatStatusEnum.RUNNING);
+            agentConversationService.save(execution.getConversation(), execution);
+            return Flux.empty();
+        });
+    }
+
+    private Flux<AbstractAssistantMessageContentMetadata> executeMessages(
+            AgentRuntimeResolver resolver,
+            List<Msg> messages,
             AgentExecutionMetadata execution
     ) {
-        return execution.getAssistantMessage().obtainMessageContents()
+        return Flux.using(
+                () -> resolver.createHarnessAgent(execution),
+                agent -> executeAgentStreamEvents(agent, messages, execution),
+                HarnessAgent::close
+        );
+    }
+
+    private QuestionnaireSubmissionMetadata completeSubmission(
+            AgentQuestionnaireRequestBody body,
+            ClarifyAskRecord unanswered
+    ) {
+        QuestionnaireSubmissionMetadata submission = body.getSubmission();
+        if (!body.isSkipped()) {
+            SystemException.isTrue(submission != null, "提交问卷时 submission 不能为空");
+            return submission;
+        }
+        if (submission == null) {
+            submission = new QuestionnaireSubmissionMetadata();
+        }
+        if (StringUtils.isBlank(submission.getQuestionSetId())) {
+            submission.setQuestionSetId(unanswered.getAskId());
+        }
+        if (submission.getRevision() == null) {
+            submission.setRevision(unanswered.getPayload() == null ? 1 : unanswered.getPayload().getRevision());
+        }
+        if (submission.getAnswers() == null) {
+            submission.setAnswers(new LinkedHashMap<>());
+        }
+        if (submission.getSkipped() == null) {
+            submission.setSkipped(new LinkedList<>());
+        }
+        return submission;
+    }
+
+    private QuestionnaireReceiptMetadata createCancelledReceipt() {
+        QuestionnaireReceiptMetadata receipt = new QuestionnaireReceiptMetadata();
+        receipt.setStatus(QuestionnaireStatusEnum.CANCELLED);
+        receipt.setReason(clarifyModeManager.getConfig().getCancelledReason());
+        return receipt;
+    }
+
+    private ToolUseBlock findPendingClarifyAsk(AgentExecutionMetadata execution) {
+        AgentState state = getChannelResolver(execution.getChannel()).getAgentStateStore(execution)
+                .get(
+                        SourceOfTruthFilesystemFactory.segment(execution.getToken().getName()),
+                        execution.getConversation().getId(),
+                        FilesystemAgentStateStore.AGENT_STATE_KEY,
+                        AgentState.class
+                )
+                .orElse(null);
+        if (state == null) {
+            return null;
+        }
+        return MessageUtils.extractPendingToolCalls(state.getContext(), AiAppConfig.DEFAULT_AGENT_NAME)
+                .stream()
+                .filter(s -> ClarifyModeManager.CLARIFY_ASK.equals(s.getName()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    private ToolResultBlock createQuestionnaireToolResult(QuestionnaireResumeMetadata questionnaireResult) {
+        return ToolResultBlock.text(questionnaireResult.getOutput())
+                .withIdAndName(questionnaireResult.getToolCallId(), questionnaireResult.getName())
+                .withState(Objects.requireNonNullElse(questionnaireResult.getResultState(), ToolResultState.SUCCESS));
+    }
+
+    private List<ConfirmResult> createRejectConfirmResults(
+            AgentMessageEntity assistantMessage
+    ) {
+        if (assistantMessage == null) {
+            return List.of();
+        }
+        return assistantMessage.obtainMessageContents()
                 .stream()
                 .filter(s -> AgentMessageContentTypeEnum.TOOL_CALL.getValue().equals(s.getType()))
                 .map(ToolCallBlockContentMetadata.class::cast)
-                .filter(s -> ToolCallState.PENDING.equals(s.getHitlStatus()))
+                .filter(s -> ToolCallState.ASKING.equals(s.getHitlStatus()) || ToolCallState.PENDING.equals(s.getHitlStatus()))
                 .map(ToolCallBlockContentMetadata::toToolUseBlock)
                 .map(s -> new ConfirmResult(false, s))
                 .toList();
@@ -273,15 +440,20 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
             AgentExecutionMetadata execution
     ) {
 
-        RuntimeContext context = execution.toRuntimeContext();
-        context.put(AgentStateStore.class, getChannelResolver(execution.getChannel()).getAgentStateStore(execution));
-        context.put(ThreadJournalStore.class, getChannelResolver(execution.getChannel()).getThreadJournalStore(execution));
+        RuntimeContext context = getFullRuntimeContext(execution);
         return agent.streamEvents(messages, context)
                 .concatMap(e -> ReactorContextUtils.deferContextual(convertEventToMessageContent(e, context)))
                 .filter(Objects::nonNull)
                 .onErrorResume(t -> ReactorContextUtils.deferContextual(onError(t, execution)))
                 .doOnNext(s -> publishStreamEvent(s, execution));
 
+    }
+
+    private RuntimeContext getFullRuntimeContext(AgentExecutionMetadata execution) {
+        RuntimeContext context = execution.toRuntimeContext();
+        context.put(AgentStateStore.class, getChannelResolver(execution.getChannel()).getAgentStateStore(execution));
+        context.put(ThreadJournalStore.class, getChannelResolver(execution.getChannel()).getThreadJournalStore(execution));
+        return context;
     }
 
     private Msg createUserMentionMsg(
@@ -441,6 +613,60 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
 
         execution.getAssistantMessage().saveUserConfirmResultMetadata(confirmResults);
         applyConfirmResults(execution.getAssistantMessage(), confirmResults);
+        return createAgentBasicResponseBody(messageMetadata, execution);
+    }
+
+    public AgentChatBasicResponseBody questionnaire(
+            AgentQuestionnaireRequestBody body,
+            AuditAuthenticationToken token,
+            String deviceIdentified
+    ) {
+        AgentExecuteMessageMetadata messageMetadata = CastUtils.of(body.getSourceOfTruth(), AgentExecuteMessageMetadata.class);
+        messageMetadata.setAssistantMessageId(body.getAssistantMessageId());
+        messageMetadata.setDeviceIdentified(deviceIdentified);
+        AgentExecutionMetadata execution = Objects.requireNonNull(getAgentExecutionMetadata(messageMetadata, token), "找不到 AgentExecutionMetadata 内容");
+
+        ToolCallBlockContentMetadata toolCall = execution.getAssistantMessage()
+                .obtainBlock(body.getToolCallId(), AgentMessageContentTypeEnum.TOOL_CALL);
+        SystemException.isTrue(Objects.nonNull(toolCall) && ClarifyModeManager.CLARIFY_ASK.equals(toolCall.getName()), "当前工具不是澄清问卷");
+
+        RuntimeContext context = getFullRuntimeContext(execution);
+        ClarifyModeContextState state = clarifyModeManager.getOrCreateClarifyModeContextState(context);
+        ClarifyAskRecord unanswered = clarifyModeManager.findUnanswered(state);
+        SystemException.isTrue(Objects.nonNull(unanswered), "当前没有等待作答的问卷");
+        SystemException.isTrue(!AgentBlockStatusEnum.DONE.equals(toolCall.getStatus()), "当前问卷已结束");
+
+        QuestionnaireSubmissionMetadata submission = completeSubmission(body, unanswered);
+        clarifyModeManager.answer(context, unanswered.getAskId(), submission);
+
+        QuestionnaireReceiptMetadata receipt = new QuestionnaireReceiptMetadata();
+        receipt.setStatus(body.isSkipped() ? QuestionnaireStatusEnum.CANCELLED : QuestionnaireStatusEnum.SUBMITTED);
+        receipt.setPayload(unanswered.getPayload());
+        receipt.setAnswers(submission.getAnswers());
+        receipt.setSubmission(submission);
+
+        String output = SystemException.convertSupplier(() -> CastUtils.getObjectMapper().writeValueAsString(createCancelledReceipt()));
+
+        toolCall.setOutputText(output);
+        toolCall.setStatus(AgentBlockStatusEnum.DONE);
+        toolCall.setResultState(body.isSkipped() ? ToolResultState.INTERRUPTED : ToolResultState.SUCCESS);
+        execution.getAssistantMessage().updateContent(toolCall);
+
+        QuestionnaireResumeMetadata resume = new QuestionnaireResumeMetadata();
+        resume.setToolCallId(toolCall.getId());
+        resume.setName(toolCall.getName());
+        resume.setOutput(output);
+        resume.setResultState(toolCall.getResultState());
+        execution.getAssistantMessage().saveQuestionnaireResultMetadata(resume);
+
+        return createAgentBasicResponseBody(messageMetadata, execution);
+    }
+
+    @NonNull
+    private AgentChatBasicResponseBody createAgentBasicResponseBody(
+            AgentExecuteMessageMetadata messageMetadata,
+            AgentExecutionMetadata execution
+    ) {
         agentConversationService.getAgentTranscriptMessageService().save(execution, execution.getAssistantMessage());
 
         execution.getConversation().setStatus(AgentChatStatusEnum.RUNNING);
@@ -453,7 +679,6 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
         result.setAssistantMessageId(execution.getAssistantMessage().getId());
         result.setUserMessageId(execution.getUserMessage().getId());
         result.setStatus(execution.getUserMessage().getStatus());
-
         return result;
     }
 

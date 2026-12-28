@@ -1,6 +1,8 @@
 package io.github.loncra.basic.service.ai.server.domain.body;
 
 import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -15,11 +17,14 @@ public class AgentResumeRequestBody implements Serializable {
     @Serial
     private static final long serialVersionUID = 5184078388976327968L;
 
-    @NotNull
+    @NotBlank
     private String assistantMessageId;
 
+    @Valid
+    @NotNull
     private BasicSourceOfTruthMetadata sourceOfTruth;
 
+    @Valid
     @NotEmpty
     @NotNull
     private List<ConfirmResult> confirmResults = new LinkedList<>();
@@ -29,6 +34,7 @@ public class AgentResumeRequestBody implements Serializable {
         @Serial
         private static final long serialVersionUID = -2203253161762634470L;
 
+        @NotBlank
         private String toolCallId;
 
         private boolean confirmed;

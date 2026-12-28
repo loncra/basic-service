@@ -42,9 +42,6 @@ public class AgentEndEventResolver implements AgentEventResolver {
         }
 
         execution.getAssistantMessage().setStatus(ExecuteStatus.Success);
-        if (AgentChatStatusEnum.REQUEST_STOP.equals(execution.getConversation().getStatus())) {
-            execution.getAssistantMessage().setStatus(ExecuteStatus.Processing);
-        }
 
         agentConversationService.getAgentTranscriptMessageService().save(execution, execution.getAssistantMessage());
         agentConversationService.save(execution.getConversation(), execution);

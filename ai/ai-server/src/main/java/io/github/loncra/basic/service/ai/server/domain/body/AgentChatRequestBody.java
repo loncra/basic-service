@@ -2,6 +2,7 @@ package io.github.loncra.basic.service.ai.server.domain.body;
 
 import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AgentChatMetadata;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -20,6 +21,7 @@ public class AgentChatRequestBody extends AgentChatMetadata {
     @NotNull
     private Long modelId;
 
+    @Valid
     @NotNull
     private BasicSourceOfTruthMetadata sourceOfTruth;
 }

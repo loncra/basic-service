@@ -13,7 +13,6 @@ import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.middleware.ActingInput;
 import io.agentscope.core.middleware.MiddlewareBase;
 import io.agentscope.core.state.AgentState;
-import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.core.tool.ToolResultMessageBuilder;
 import io.github.loncra.basic.service.ai.api.enumerate.ClarifyModeStatusEnum;
 import io.github.loncra.basic.service.ai.server.domain.ClarifyModeContextState;
@@ -41,7 +40,7 @@ public class ClarifyModelMiddleware implements MiddlewareBase {
 
     private static final String DENY_MESSAGE = "Blocked: gated tool requires " + ClarifyModeManager.CLARIFY_EXIT + " first."
             + "If not in clarify mode, call " + ClarifyModeManager.CLARIFY_ENTER + " (" + ClarifyModeManager.CLARIFY_MCP_NAME_KEY + ", " + ClarifyModeManager.CLARIFY_TOOL_NAME_KEY + ")."
-            + "If clarifying, ask ONE A / B / C (and more if needed) question in plain chat, wait for the user, then " + ClarifyModeManager.CLARIFY_EXIT + ", then retry this tool.";
+            + "If clarifying, call " + ClarifyModeManager.CLARIFY_ASK + " and fill payload with the QuestionnairePayload schema, wait for the user, then " + ClarifyModeManager.CLARIFY_EXIT + ", then retry this tool.";
 
     @Override
     public Flux<AgentEvent> onActing(
@@ -59,12 +58,7 @@ public class ClarifyModelMiddleware implements MiddlewareBase {
         if (CollectionUtils.isEmpty(policies)) {
             return next.apply(input);
         }
-        AgentStateStore agentStateStore = ctx.get(AgentStateStore.class);
-        ClarifyModeContextState clarifyModeContextState = manager.getOrCreateClarifyModeContextState(
-                ctx.getUserId(),
-                ctx.getSessionId(),
-                agentStateStore
-        );
+        ClarifyModeContextState clarifyModeContextState = manager.getOrCreateClarifyModeContextState(ctx);
         if (!ClarifyModeStatusEnum.ACTIVE_STATUS.contains(clarifyModeContextState.getStatus())) {
             return next.apply(input);
         }

@@ -27,9 +27,9 @@ public class SkillConfig {
             These tools are blocked until clarify finishes: ${name}.
             Hard rule: never call a gated tool before `clarify_exit`.
             <#if type??>
-            Before calling any gated tool, activate the `${type.id}` group, then follow its `clarify_enter` / `clarify_exit` flow.
+            Before calling any gated tool, activate the `${type.id}` group, then follow its `clarify_enter` / `clarify_ask` / `clarify_exit` flow.
             <#else>
-            Call clarify_enter first, then clarify_exit, then the gated tool.
+            Call clarify_enter first. If information is missing, call clarify_ask and fill payload with the QuestionnairePayload schema, then clarify_exit, then the gated tool.
             </#if>
             """;
 
