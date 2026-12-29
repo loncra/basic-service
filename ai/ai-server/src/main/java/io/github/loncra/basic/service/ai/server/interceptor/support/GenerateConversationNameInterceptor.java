@@ -10,7 +10,7 @@ import io.github.loncra.basic.service.ai.server.domain.metadata.content.AgentTok
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.CustomizeMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
-import io.github.loncra.basic.service.ai.server.interceptor.AgentStreamEventInterceptor;
+import io.github.loncra.basic.service.ai.server.interceptor.AgentRuntimeInterceptor;
 import io.github.loncra.basic.service.ai.server.service.ModelSettingService;
 import io.github.loncra.basic.service.ai.server.service.agent.AgentConversationService;
 import io.github.loncra.framework.commons.CastUtils;
@@ -28,7 +28,7 @@ import java.util.Objects;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class GenerateConversationNameInterceptor implements AgentStreamEventInterceptor {
+public class GenerateConversationNameInterceptor implements AgentRuntimeInterceptor {
 
     private final ModelSettingService modelSettingService;
 

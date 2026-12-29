@@ -1,26 +1,30 @@
-package io.github.loncra.basic.service.ai.server.tool;
+package io.github.loncra.basic.service.ai.server.service.agent.clarify;
 
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.agent.ThreadKey;
 import io.agentscope.core.journal.*;
+import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
 import io.agentscope.core.tool.ToolSuspendException;
 import io.agentscope.core.util.JsonUtils;
+import io.github.loncra.basic.service.ai.api.enumerate.AgentBlockStatusEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.ClarifyModeStatusEnum;
 import io.github.loncra.basic.service.ai.server.config.AiAppConfig;
 import io.github.loncra.basic.service.ai.server.config.ClarifyToolConfig;
 import io.github.loncra.basic.service.ai.server.domain.ClarifyAskRecord;
 import io.github.loncra.basic.service.ai.server.domain.ClarifyModeContextState;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentQuestionnaireRequestBody;
+import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.clarify.*;
+import io.github.loncra.basic.service.ai.server.domain.metadata.content.ToolCallBlockContentMetadata;
+import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
+import io.github.loncra.basic.service.ai.server.enumerate.agent.QuestionnaireStatusEnum;
 import io.github.loncra.basic.service.ai.server.service.hub.AiMcpPackageService;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.exception.SystemException;
 import io.github.loncra.framework.commons.id.StringIdEntity;
 import io.github.loncra.framework.commons.id.metadata.IdValueMetadata;
-import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import jakarta.annotation.PostConstruct;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -37,8 +41,6 @@ public class ClarifyModeManager {
 
     public static final String GROUP_NAME = "system_clarify";
 
-    public static final String STATE_KEY = "clarify_mode";
-
     public static final String CLARIFY_MCP_NAME_KEY = "clarify_mcp_name";
 
     public static final String CLARIFY_TOOL_NAME_KEY = "clarify_tool_name";
@@ -51,12 +53,12 @@ public class ClarifyModeManager {
 
     private static final Duration JOURNAL_LEASE = Duration.ofMinutes(2);
 
-    private static final String JOURNAL_WRITER = "loncra-clarify";
-
     @Getter
     private final ClarifyToolConfig config;
 
     private final AiMcpPackageService aiMcpPackageService;
+
+    private final AiAppConfig aiAppConfig;
 
     @PostConstruct
     public void registerJournalCodecs() {
@@ -158,61 +160,6 @@ public class ClarifyModeManager {
         return "Clarify mode finished (DONE). You may now call the gated MCP tool using the information collected." +
                 "Do not ask more clarifying questions in this turn. On the user's next new request you must " + CLARIFY_ENTER + " again before gated tools.";
     }
-
-
-    /*public void ask(
-            AgentState state,
-            String content
-    ) {
-        ClarifyModeContextState ctx = getOrCreateClarifyModeContextState(state.getUserId(), state.getSessionId());
-        if (!ClarifyModeStatusEnum.ACTIVE_STATUS.contains(ctx.getStatus())) {
-            throw new IllegalStateException(
-                    "Clarify ask status is not running, please call clarify_enter first.");
-        }
-        ctx.setStatus(ClarifyModeStatusEnum.RUNNING);
-
-        int configured = ctx.getMaxClarifyRounds(); // 0 表示未配置
-        int limit = configured > 0
-                ? configured
-                : aiAppConfig.getDefaultMaxClarifyRounds();
-        if (ctx.getQuestions().size() >= limit) {
-            throw new IllegalStateException(
-                    "Clarify ask limit reached (" + limit + "). Call clarify_exit or proceed with what you have.");
-        }
-        ctx.getQuestions().add(content);
-
-        agentStateStore.save(state.getUserId(), state.getSessionId(), STATE_KEY, ctx);
-    }*/
-
-
-    /*@Tool(
-            name = CLARIFY_ASK,
-            description = """
-                    Ask the user ONE clarifying question while in clarify mode.
-                    Pass only the question text. After this tool succeeds,
-                    output that same question to the user in plain chat text.
-                    """
-    )
-    public String askTool(
-            AgentState state,
-            @ToolParam(
-                    name = "question",
-                    description = "The single question to ask the user."
-            )
-            String question
-    ) {
-        SystemException.isTrue(Objects.nonNull(state), "Error: agent state unavailable.");
-        if (StringUtils.isBlank(question)) {
-            return "Error: question is required.";
-        }
-        try {
-            ask(state, question);
-        } catch (IllegalStateException e) {
-            return "Error: " + e.getMessage();
-        }
-        return "Asked question: " + question;
-    }
-    */
 
     public void ask(RuntimeContext ctx, QuestionnairePayloadMetadata payload) {
         ClarifyModeContextState state = getOrCreateClarifyModeContextState(ctx);
@@ -389,7 +336,7 @@ public class ClarifyModeManager {
     private void appendOutside(RuntimeContext ctx, String type, Object payload) {
         ThreadJournal journal = openJournal(ctx);
         SystemException.isTrue(journal != null, "Error: thread journal unavailable.");
-        ThreadJournal.Writer writer = journal.acquire(JOURNAL_WRITER, JOURNAL_LEASE);
+        ThreadJournal.Writer writer = journal.acquire(ClarifyModeManager.class.getName(), JOURNAL_LEASE);
         try {
             ThreadJournal.Head head = journal.head();
             String json = JsonUtils.getJsonCodec().toJson(payload);
@@ -413,24 +360,89 @@ public class ClarifyModeManager {
 
     private ThreadJournal openJournal(RuntimeContext ctx) {
         ThreadJournalStore store = ctx.get(ThreadJournalStore.class);
-        if (store == null) {
+        if (Objects.isNull(store)) {
             return null;
         }
         String sessionId = ctx.getSessionId();
         String userId = ctx.getUserId();
         String threadId = StringUtils.defaultIfBlank(ctx.getThreadId(), RuntimeContext.PRIMARY_THREAD_ID);
-        return store.open(new ThreadKey(userId, AiAppConfig.DEFAULT_AGENT_NAME, sessionId, threadId), ctx);
+        return store.open(new ThreadKey(userId, aiAppConfig.getDefaultAgentName(), sessionId, threadId), ctx);
     }
 
     public IdValueMetadata<String, String> getGroup() {
         return config.getGroup();
     }
 
-    public AgentChatBasicResponseBody questionnaire(
+    public void questionnaire(
             AgentQuestionnaireRequestBody body,
-            AuditAuthenticationToken token,
-            String deviceIdentified
+            RuntimeContext context,
+            AgentExecutionMetadata execution
     ) {
-        return null;
+        ToolCallBlockContentMetadata toolCall = execution.getAssistantMessage()
+                .obtainBlock(body.getToolCallId(), AgentMessageContentTypeEnum.TOOL_CALL);
+        SystemException.isTrue(Objects.nonNull(toolCall) && ClarifyModeManager.CLARIFY_ASK.equals(toolCall.getName()), "当前工具不是澄清问卷");
+
+        ClarifyModeContextState state = getOrCreateClarifyModeContextState(context);
+        ClarifyAskRecord unanswered = findUnanswered(state);
+        SystemException.isTrue(Objects.nonNull(unanswered), "当前没有等待作答的问卷");
+        SystemException.isTrue(!AgentBlockStatusEnum.DONE.equals(toolCall.getStatus()), "当前问卷已结束");
+
+        QuestionnaireSubmissionMetadata submission = completeSubmission(body, unanswered);
+        answer(context, unanswered.getAskId(), submission);
+
+        QuestionnaireReceiptMetadata receipt = new QuestionnaireReceiptMetadata();
+        receipt.setStatus(body.isSkipped() ? QuestionnaireStatusEnum.CANCELLED : QuestionnaireStatusEnum.SUBMITTED);
+        receipt.setPayload(unanswered.getPayload());
+        receipt.setAnswers(submission.getAnswers());
+        receipt.setSubmission(submission);
+
+        String output = SystemException.convertSupplier(() -> CastUtils.getObjectMapper().writeValueAsString(receipt));
+
+        toolCall.setOutputText(output);
+        toolCall.setStatus(AgentBlockStatusEnum.DONE);
+        toolCall.setResultState(body.isSkipped() ? ToolResultState.INTERRUPTED : ToolResultState.SUCCESS);
+        execution.getAssistantMessage().updateContent(toolCall);
+
+        QuestionnaireResumeMetadata resume = new QuestionnaireResumeMetadata();
+        resume.setToolCallId(toolCall.getId());
+        resume.setName(toolCall.getName());
+        resume.setOutput(output);
+        resume.setResultState(toolCall.getResultState());
+        execution.getAssistantMessage().saveQuestionnaireResultMetadata(resume);
+
+    }
+
+    public QuestionnaireReceiptMetadata createCancelledReceipt() {
+        QuestionnaireReceiptMetadata receipt = new QuestionnaireReceiptMetadata();
+        receipt.setStatus(QuestionnaireStatusEnum.CANCELLED);
+        receipt.setReason(config.getCancelledReason());
+        return receipt;
+    }
+
+    private QuestionnaireSubmissionMetadata completeSubmission(
+            AgentQuestionnaireRequestBody body,
+            ClarifyAskRecord unanswered
+    ) {
+        QuestionnaireSubmissionMetadata submission = body.getSubmission();
+        if (!body.isSkipped()) {
+            SystemException.isTrue(submission != null, "提交问卷时 submission 不能为空");
+            return submission;
+        }
+        if (submission == null) {
+            submission = new QuestionnaireSubmissionMetadata();
+        }
+        if (StringUtils.isBlank(submission.getQuestionSetId())) {
+            submission.setQuestionSetId(unanswered.getAskId());
+        }
+        if (submission.getRevision() == null) {
+            submission.setRevision(unanswered.getPayload() == null ? 1 : unanswered.getPayload().getRevision());
+        }
+        if (submission.getAnswers() == null) {
+            submission.setAnswers(new LinkedHashMap<>());
+        }
+        if (submission.getSkipped() == null) {
+            submission.setSkipped(new LinkedList<>());
+        }
+        return submission;
     }
 }

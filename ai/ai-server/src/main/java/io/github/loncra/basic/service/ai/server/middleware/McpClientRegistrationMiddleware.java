@@ -26,8 +26,8 @@ import io.github.loncra.basic.service.ai.server.domain.metadata.McpSkillGenerate
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.clarify.McpClarifyToolPolicyMetadata;
 import io.github.loncra.basic.service.ai.server.service.agent.UserPluginInstallManager;
+import io.github.loncra.basic.service.ai.server.service.agent.clarify.ClarifyModeManager;
 import io.github.loncra.basic.service.ai.server.service.hub.AiMcpPackageService;
-import io.github.loncra.basic.service.ai.server.tool.ClarifyModeManager;
 import io.github.loncra.framework.commons.CastUtils;
 import io.github.loncra.framework.commons.id.metadata.IdValueMetadata;
 import io.github.loncra.framework.commons.id.metadata.TypeIdNameMetadata;

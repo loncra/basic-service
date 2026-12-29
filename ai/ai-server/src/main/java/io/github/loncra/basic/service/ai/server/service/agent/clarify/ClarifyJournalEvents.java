@@ -1,4 +1,4 @@
-package io.github.loncra.basic.service.ai.server.tool;
+package io.github.loncra.basic.service.ai.server.service.agent.clarify;
 
 import io.agentscope.core.journal.JournalEventCodecRegistry;
 import io.github.loncra.basic.service.ai.server.domain.metadata.clarify.ClarifyAnswerEventMetadata;
@@ -10,6 +10,7 @@ import org.apache.commons.lang3.StringUtils;
 
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 public final class ClarifyJournalEvents {
 
@@ -35,7 +36,7 @@ public final class ClarifyJournalEvents {
         registry.register(EXIT, codec(ClarifyJournalEvents::validateEnterEventId));
     }
 
-    private static JournalEventCodecRegistry.Codec codec(java.util.function.Consumer<Map<String, Object>> validate) {
+    private static JournalEventCodecRegistry.Codec codec(Consumer<Map<String, Object>> validate) {
         return new JournalEventCodecRegistry.Codec(validate, (state, payload) -> {
         });
     }

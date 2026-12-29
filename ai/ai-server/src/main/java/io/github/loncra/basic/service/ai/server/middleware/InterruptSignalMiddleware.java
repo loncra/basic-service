@@ -7,6 +7,7 @@ import io.agentscope.core.message.GenerateReason;
 import io.agentscope.core.middleware.ActingInput;
 import io.agentscope.core.middleware.AgentInput;
 import io.agentscope.core.middleware.MiddlewareBase;
+import io.agentscope.core.middleware.ReasoningInput;
 import io.agentscope.core.model.ChatUsage;
 import io.github.loncra.basic.service.ai.api.constants.AiConstants;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
@@ -143,6 +144,23 @@ public class InterruptSignalMiddleware implements MiddlewareBase {
         // 至少输出过一点内容时给 1，避免全 0 看不出停过
         int tokens = (int) Math.ceil(text.length() / (double) charsPerToken);
         return Math.max(tokens, text.isEmpty() ? 0 : 1);
+    }
+
+    @Override
+    public Flux<AgentEvent> onReasoning(
+            Agent agent,
+            RuntimeContext ctx,
+            ReasoningInput input,
+            Function<ReasoningInput, Flux<AgentEvent>> next
+    ) {
+        AgentExecutionMetadata execution = ctx.get(AgentExecutionMetadata.class);
+        if (execution != null && execution.isCloseWaiting()) {
+            return Flux.just(new RequestStopEvent(
+                    "Close waiting turn before new user message",
+                    GenerateReason.MIDDLEWARE_STOP_REQUESTED
+            ));
+        }
+        return next.apply(input);
     }
 
     @Override

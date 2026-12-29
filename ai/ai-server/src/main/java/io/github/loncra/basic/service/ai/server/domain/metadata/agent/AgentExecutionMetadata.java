@@ -1,5 +1,6 @@
 package io.github.loncra.basic.service.ai.server.domain.metadata.agent;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.agentscope.core.agent.RuntimeContext;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
@@ -32,6 +33,12 @@ public class AgentExecutionMetadata extends SourceOfTruthMetadata {
     private AgentMessageEntity userMessage;
 
     private AgentMessageEntity assistantMessage;
+
+    /**
+     * 正在收口上一轮等待中的确认或问卷。此时不推 STREAM_END，并在下一轮推理前停住旧回合。
+     */
+    @JsonIgnore
+    private boolean closeWaiting;
 
     public RuntimeContext toRuntimeContext() {
         return obtainRuntimeContextBuilder()

@@ -2,7 +2,10 @@ package io.github.loncra.basic.service.ai.server.controller.agent;
 
 
 import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
-import io.github.loncra.basic.service.ai.server.domain.body.*;
+import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
+import io.github.loncra.basic.service.ai.server.domain.body.AgentChatRequestBody;
+import io.github.loncra.basic.service.ai.server.domain.body.AgentChatResponseBody;
+import io.github.loncra.basic.service.ai.server.domain.body.AgentResumeRequestBody;
 import io.github.loncra.basic.service.ai.server.service.agent.AgentRuntimeService;
 import io.github.loncra.basic.service.auth.api.enumerate.ResourceTypeEnum;
 import io.github.loncra.basic.service.commons.enumerate.ResourceSourceEnum;
@@ -71,7 +74,7 @@ public class AgentRuntimeController {
         );
     }
 
-    @PostMapping("/questionnaire")
+    /*@PostMapping("/questionnaire")
     public AgentChatBasicResponseBody questionnaire(
             @Valid
             @RequestBody
@@ -87,7 +90,7 @@ public class AgentRuntimeController {
                 token,
                 deviceIdentified
         );
-    }
+    }*/
 
     @DeleteMapping("/{conversationId}")
     public RestResult<String> interrupt(
