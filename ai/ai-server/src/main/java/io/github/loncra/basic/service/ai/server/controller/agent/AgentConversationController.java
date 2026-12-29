@@ -43,7 +43,7 @@ public class AgentConversationController {
 
     @PutMapping("{name}")
     @OperationDataTrace("创建工作空间")
-    public RestResult<String> createWorkspace(
+    public RestResult<Object> createWorkspace(
             @PathVariable
             String name,
             @RequestBody
@@ -62,7 +62,7 @@ public class AgentConversationController {
                 name,
                 AgentConversationTypeEnum.CUSTOMIZE_WORKSPACE
         );
-        return RestResult.ofSuccess("保存成功", entity.getId());
+        return RestResult.ofSuccess("保存成功", (Object)entity.getId());
     }
 
     @PutMapping("/update/name/{name}")
@@ -78,7 +78,7 @@ public class AgentConversationController {
             String deviceIdentified
     ) {
         AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        SourceOfTruthMetadata execute = CastUtils.of(sourceOfTruthMetadata, SourceOfTruthMetadata.class);
+        SourceOfTruthMetadata execute = CastUtils.of(sourceOfTruthMetadata.getValue(), SourceOfTruthMetadata.class);
         execute.setDeviceIdentified(deviceIdentified);
         execute.setToken(token);
         AgentConversationEntity entity = agentConversationService.updateName(
