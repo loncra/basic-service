@@ -7,10 +7,12 @@ import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.journal.ThreadJournalStore;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
+import io.agentscope.core.message.ToolResultState;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
 import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
+import io.github.loncra.basic.service.ai.api.enumerate.AgentBlockStatusEnum;
 import io.github.loncra.basic.service.ai.server.config.StreamConfig;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
 import io.github.loncra.basic.service.ai.server.domain.body.AgentChatRequestBody;
@@ -401,9 +403,20 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
         AgentMessageEntity assistant = execution.getAssistantMessage();
         log.error("助手消息 [{}] 执行失败", assistant.getId(), t);
 
+        if (ExecuteStatus.Failure.equals(assistant.getStatus())) {
+            return Flux.empty();
+        }
+
+        List<AbstractAssistantMessageContentMetadata> closedBlocks = AssistantInFlightBlockCloser.close(
+                assistant,
+                AgentBlockStatusEnum.FAILED,
+                ToolResultState.ERROR
+        );
+
         CustomizeMetadata content = new CustomizeMetadata();
         content.setEventType(AgentMessageContentTypeEnum.ERROR);
         content.setId(assistant.getId());
+        content.setAssistantMessageId(assistant.getId());
         content.getMetadata().put(RestResult.DEFAULT_MESSAGE_NAME, t.getMessage());
 
         assistant.updateContent(content);
@@ -415,9 +428,12 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
 
         AgentStatusContentMetadata agentEndContent = new AgentStatusContentMetadata();
         agentEndContent.setId(assistant.getConversationId());
+        agentEndContent.setAssistantMessageId(assistant.getId());
         agentEndContent.setStatus(AgentChatStatusEnum.FAILED);
 
-        return Flux.just(agentEndContent, content).concatWith(onCompleted(execution));
+        return Flux.fromIterable(closedBlocks)
+                .concatWith(Flux.just(agentEndContent, content))
+                .concatWith(onCompleted(execution));
     }
 
     private Flux<AbstractAssistantMessageContentMetadata> postStreamEvent(
