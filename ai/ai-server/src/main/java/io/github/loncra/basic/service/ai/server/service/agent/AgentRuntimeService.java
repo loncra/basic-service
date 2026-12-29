@@ -4,13 +4,9 @@ package io.github.loncra.basic.service.ai.server.service.agent;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEndEvent;
 import io.agentscope.core.event.AgentEvent;
-import io.agentscope.core.event.ConfirmResult;
 import io.agentscope.core.journal.ThreadJournalStore;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
-import io.agentscope.core.message.ToolCallState;
-import io.agentscope.core.message.ToolUseBlock;
-import io.agentscope.core.state.AgentState;
 import io.agentscope.core.state.AgentStateStore;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadata;
@@ -29,18 +25,16 @@ import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecu
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.AgentStatusContentMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.CustomizeMetadata;
-import io.github.loncra.basic.service.ai.server.domain.metadata.content.ToolCallBlockContentMetadata;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentChatStatusEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentConversationTypeEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageContentTypeEnum;
 import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageRoleEnum;
 import io.github.loncra.basic.service.ai.server.interceptor.AgentRuntimeInterceptor;
+import io.github.loncra.basic.service.ai.server.interceptor.support.UserConfirmResultRuntimeInterceptor;
 import io.github.loncra.basic.service.ai.server.resolver.AgentEventResolver;
 import io.github.loncra.basic.service.ai.server.resolver.AgentRuntimeResolver;
 import io.github.loncra.basic.service.ai.server.resolver.AgentSseStreamPublishResolver;
 import io.github.loncra.basic.service.ai.server.resolver.event.AbstractAgentEventResolver;
-import io.github.loncra.basic.service.ai.server.resolver.filesystem.FilesystemAgentStateStore;
-import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
 import io.github.loncra.basic.service.ai.server.service.ModelSettingService;
 import io.github.loncra.basic.service.ai.server.utils.ReactorContextUtils;
 import io.github.loncra.basic.service.commons.constants.PrincipalDetailsConstants;
@@ -431,8 +425,7 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
     ) {
         return Flux.fromIterable(agentRuntimeInterceptors)
                 .concatMap(interceptor -> Flux.fromIterable(interceptor.postEventsStream(execution))
-                .doOnError(e -> log.error("助手消息 [{}] 拦截器 [{}] 执行失败", execution.getAssistantMessage().getId(), interceptor.getClass().getSimpleName(), e))
-                );
+                .doOnError(e -> log.error("助手消息 [{}] 拦截器 [{}] 执行失败", execution.getAssistantMessage().getId(), interceptor.getClass().getSimpleName(), e)));
     }
 
     private Flux<AbstractAssistantMessageContentMetadata> convertEventToMessageContent(
@@ -478,10 +471,7 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
         messageMetadata.setDeviceIdentified(deviceIdentified);
         AgentExecutionMetadata execution = Objects.requireNonNull(getAgentExecutionMetadata(messageMetadata, token), "找不到 AgentExecutionMetadata 内容");
 
-        List<ConfirmResult> confirmResults = getResumeConfirmResults(body.getConfirmResults(), execution);
-
-        execution.getAssistantMessage().saveUserConfirmResultMetadata(confirmResults);
-        applyConfirmResults(execution.getAssistantMessage(), confirmResults);
+        UserConfirmResultRuntimeInterceptor.resume(body, execution);
         return createAgentBasicResponseBody(messageMetadata, execution);
     }
 
@@ -503,67 +493,6 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
         result.setUserMessageId(execution.getUserMessage().getId());
         result.setStatus(execution.getUserMessage().getStatus());
         return result;
-    }
-
-    private List<ConfirmResult> getResumeConfirmResults(
-            List<AgentResumeRequestBody.ConfirmResult> confirmResults,
-            AgentExecutionMetadata execution
-    ) {
-        AgentState state = getChannelResolver(execution.getChannel()).getAgentStateStore(execution)
-                .get(
-                        SourceOfTruthFilesystemFactory.segment(execution.getToken().getName()),
-                        execution.getConversation().getId(),
-                        FilesystemAgentStateStore.AGENT_STATE_KEY,
-                        AgentState.class
-                )
-                .orElseThrow(() -> new SystemException("找不到会话 [" + execution.getConversation().getId() + "] 的执行状态，无法恢复确认"));
-
-        List<ToolUseBlock> askingToolCalls = findAskingToolCalls(state);
-        SystemException.isTrue(!askingToolCalls.isEmpty(), "会话 [" + execution.getConversation().getId() + "] 没有等待确认的工具调用");
-
-        List<ConfirmResult> results = new LinkedList<>();
-        for (ToolUseBlock toolUseBlock : askingToolCalls) {
-            Boolean confirm = confirmResults
-                    .stream()
-                    .filter(s -> s.getToolCallId().equals(toolUseBlock.getId()))
-                    .findFirst()
-                    .map(AgentResumeRequestBody.ConfirmResult::isConfirmed)
-                    .orElseThrow(() -> new SystemException("ID 为 [" + toolUseBlock.getId() + "] 的工具需要确认"));
-            results.add(new ConfirmResult(confirm, toolUseBlock));
-        }
-        return results;
-    }
-
-    private void applyConfirmResults(
-            AgentMessageEntity assistantMessage,
-            List<ConfirmResult> confirmResults
-    ) {
-        for (ConfirmResult confirmResult : confirmResults) {
-            assistantMessage.obtainMessageContents().stream()
-                    .filter(s -> confirmResult.getToolCall().getId().equals(s.getId()))
-                    .map(s -> CastUtils.cast(s, ToolCallBlockContentMetadata.class))
-                    .findFirst()
-                    .ifPresent(contentMetadata -> {
-                        contentMetadata.setUserConfirmed(confirmResult.isConfirmed());
-                        contentMetadata.setHitlStatus(confirmResult.isConfirmed() ? ToolCallState.ALLOWED : ToolCallState.FINISHED);
-                        assistantMessage.updateContent(contentMetadata);
-                    });
-        }
-    }
-
-    private List<ToolUseBlock> findAskingToolCalls(AgentState state) {
-        List<Msg> context = state.getContext();
-        for (int i = context.size() - 1; i >= 0; i--) {
-            Msg msg = context.get(i);
-            if (!MsgRole.ASSISTANT.equals(msg.getRole())) {
-                continue;
-            }
-            return msg.getContent().stream()
-                    .filter(b -> b instanceof ToolUseBlock t && ToolCallState.ASKING.equals(t.getState()))
-                    .map(ToolUseBlock.class::cast)
-                    .toList();
-        }
-        return List.of();
     }
 
     public String interrupt(

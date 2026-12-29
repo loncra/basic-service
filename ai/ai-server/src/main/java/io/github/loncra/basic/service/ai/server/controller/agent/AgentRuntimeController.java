@@ -74,24 +74,6 @@ public class AgentRuntimeController {
         );
     }
 
-    /*@PostMapping("/questionnaire")
-    public AgentChatBasicResponseBody questionnaire(
-            @Valid
-            @RequestBody
-            AgentQuestionnaireRequestBody body,
-            @CurrentSecurityContext
-            SecurityContext securityContext,
-            @RequestHeader(DeviceUtils.REQUEST_DEVICE_IDENTIFIED_HEADER_NAME)
-            String deviceIdentified
-    ) {
-        AuditAuthenticationToken token = CastUtils.cast(securityContext.getAuthentication());
-        return agentRuntimeService.questionnaire(
-                body,
-                token,
-                deviceIdentified
-        );
-    }*/
-
     @DeleteMapping("/{conversationId}")
     public RestResult<String> interrupt(
             @PathVariable

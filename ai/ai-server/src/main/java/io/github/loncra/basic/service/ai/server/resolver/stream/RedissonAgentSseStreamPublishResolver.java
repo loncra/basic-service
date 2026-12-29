@@ -126,6 +126,14 @@ public class RedissonAgentSseStreamPublishResolver extends AbstractAgentSseStrea
     }
 
     @Override
+    public void reset(String conversationId) {
+        RStream<String, String> stream = getStream(conversationId);
+        if (stream.isExists()) {
+            stream.delete();
+        }
+    }
+
+    @Override
     protected List<ServerSentEvent<String>> preOpen(
             AgentConversationEntity conversation,
             AgentMessageEntity assistant

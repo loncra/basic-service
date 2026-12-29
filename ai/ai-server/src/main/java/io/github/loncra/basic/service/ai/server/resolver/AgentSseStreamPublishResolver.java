@@ -61,10 +61,13 @@ public interface AgentSseStreamPublishResolver {
 
     boolean isStreamBeforeInterrupt(RuntimeContext ctx);
 
+    void reset(String conversationId);
+
     default void publishStreamStart(
             String channelKey,
             String assistantMessageKey
     ) {
+        reset(channelKey);
         CustomizeMetadata metadata = new CustomizeMetadata();
         metadata.setId(assistantMessageKey);
         metadata.setEventType(AgentMessageContentTypeEnum.STREAM_START);
