@@ -14,10 +14,10 @@ import io.github.loncra.basic.service.ai.api.domain.metadata.ModelSettingMetadat
 import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.api.enumerate.AgentBlockStatusEnum;
 import io.github.loncra.basic.service.ai.server.config.StreamConfig;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatRequestBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatResponseBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentResumeRequestBody;
+import io.github.loncra.basic.service.ai.server.domain.body.agent.AgentResumeRequestBody;
+import io.github.loncra.basic.service.ai.server.domain.body.agent.chat.AgentChatBasicResponseBody;
+import io.github.loncra.basic.service.ai.server.domain.body.agent.chat.AgentChatRequestBody;
+import io.github.loncra.basic.service.ai.server.domain.body.agent.chat.AgentChatResponseBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.ModelSettingEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentMessageEntity;
@@ -57,7 +57,10 @@ import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Component;
 import reactor.core.publisher.Flux;
 
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 

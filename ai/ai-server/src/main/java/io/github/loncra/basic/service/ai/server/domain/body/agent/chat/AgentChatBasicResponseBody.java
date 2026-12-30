@@ -1,4 +1,4 @@
-package io.github.loncra.basic.service.ai.server.domain.body;
+package io.github.loncra.basic.service.ai.server.domain.body.agent.chat;
 
 import io.github.loncra.framework.commons.enumerate.basic.ExecuteStatus;
 import lombok.Data;

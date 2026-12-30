@@ -1,8 +1,8 @@
 package io.github.loncra.basic.service.ai.server.controller.agent;
 
 import io.agentscope.core.agent.RuntimeContext;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatBasicResponseBody;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentQuestionnaireRequestBody;
+import io.github.loncra.basic.service.ai.server.domain.body.agent.AgentQuestionnaireRequestBody;
+import io.github.loncra.basic.service.ai.server.domain.body.agent.chat.AgentChatBasicResponseBody;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecuteMessageMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.service.agent.AgentRuntimeService;

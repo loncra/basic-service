@@ -14,7 +14,7 @@ import io.github.loncra.basic.service.ai.server.config.AiAppConfig;
 import io.github.loncra.basic.service.ai.server.config.ClarifyToolConfig;
 import io.github.loncra.basic.service.ai.server.domain.ClarifyAskRecord;
 import io.github.loncra.basic.service.ai.server.domain.ClarifyModeContextState;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentQuestionnaireRequestBody;
+import io.github.loncra.basic.service.ai.server.domain.body.agent.AgentQuestionnaireRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.clarify.*;
 import io.github.loncra.basic.service.ai.server.domain.metadata.content.ToolCallBlockContentMetadata;

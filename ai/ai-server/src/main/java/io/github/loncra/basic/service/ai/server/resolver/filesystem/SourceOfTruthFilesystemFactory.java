@@ -34,7 +34,7 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class SourceOfTruthFilesystemFactory {
 
-    private static final String EMPTY_FILE = "System reminder: File exists but has empty contents";
+    public static final String EMPTY_FILE = "System reminder: File exists but has empty contents";
 
     public static final String TRANSCRIPTS_DIR = "transcripts";
 

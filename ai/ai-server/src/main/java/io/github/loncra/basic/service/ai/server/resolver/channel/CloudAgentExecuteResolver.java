@@ -94,7 +94,7 @@ public class CloudAgentExecuteResolver extends AbstractAgentExecuteResolver {
             throw new UnsupportedOperationException("不支持 [" + aiAppConfig.getSandboxType() + "] 沙箱环境");
 
         } else {
-            AbstractFilesystem filesystem = sourceOfTruthFileSystemFactory.getSourceOfTruthFileSystem(execution, workspacePath);
+            AbstractFilesystem filesystem = getWorkspaceFilesystem(execution, execution.getWorkspace());
             if (filesystem instanceof AbstractSandboxFilesystem sandbox) {
                 RoutedSandboxFilesystem routedSandboxFilesystem = new RoutedSandboxFilesystem(sandbox,routeMap);
                 builder.abstractFilesystem(routedSandboxFilesystem);
@@ -131,6 +131,15 @@ public class CloudAgentExecuteResolver extends AbstractAgentExecuteResolver {
             throw new SystemException("不支持 [" + workspace.getOwnership() + "] 的获取工作空间目录操作");
         }
         return String.join(AntPathMatcher.DEFAULT_PATH_SEPARATOR, baseStore, SourceOfTruthFilesystemFactory.getWorkspaceDir(workspace.getId()));
+    }
+
+    @Override
+    public AbstractFilesystem getWorkspaceFilesystem(
+            SourceOfTruthMetadata execution,
+            AgentConversationEntity workspace
+    ) {
+        String workspacePath = workspace.getMetadata().get(WORKSPACE_ROOT_METADATA_KEY).toString();
+        return sourceOfTruthFileSystemFactory.getSourceOfTruthFileSystem(execution, workspacePath);
     }
 
     @Override

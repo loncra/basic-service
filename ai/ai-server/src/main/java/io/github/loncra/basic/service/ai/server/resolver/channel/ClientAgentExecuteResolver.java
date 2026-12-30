@@ -10,7 +10,7 @@ import io.agentscope.harness.agent.skill.WorkspaceSkillRepository;
 import io.agentscope.harness.agent.skill.runtime.ShellPathPolicy;
 import io.github.loncra.basic.service.ai.api.enumerate.ExecutionChannelEnum;
 import io.github.loncra.basic.service.ai.api.enumerate.hub.PluginTypeEnum;
-import io.github.loncra.basic.service.ai.server.domain.body.AgentChatRequestBody;
+import io.github.loncra.basic.service.ai.server.domain.body.agent.chat.AgentChatRequestBody;
 import io.github.loncra.basic.service.ai.server.domain.entity.agent.AgentConversationEntity;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.AgentExecutionMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.agent.SourceOfTruthMetadata;
@@ -140,12 +140,9 @@ public class ClientAgentExecuteResolver extends AbstractAgentExecuteResolver {
             AgentExecutionMetadata execution
     ) {
 
-        RpcFilesystemScope workspaceScope = resolveWorkspaceScope(execution.getWorkspace());
-        ClientRpcSandboxFilesystem workspacePipe = new ClientRpcSandboxFilesystem(
-                socketServiceClient,
-                attachmentServiceClient,
-                execution.getDeviceIdentified(),
-                workspaceScope
+        AbstractFilesystem workspacePipe = getWorkspaceFilesystem(
+                execution,
+                execution.getWorkspace()
         );
 
         Function<String, AbstractFilesystem> storeBackend = dir -> sourceOfTruthFileSystemFactory.getWorkspaceDataFilesystem(
@@ -156,9 +153,22 @@ public class ClientAgentExecuteResolver extends AbstractAgentExecuteResolver {
 
         return builder
                 .workspace(execution.getWorkspace().getName())
-                .abstractFilesystem(new RoutedSandboxFilesystem(workspacePipe, userLevelRouteMap(storeBackend)))
+                .abstractFilesystem(new RoutedSandboxFilesystem(CastUtils.cast(workspacePipe), userLevelRouteMap(storeBackend)))
                 .environmentMemory(createEnvironmentMemory(execution))
                 .build();
+    }
+
+    @Override
+    public AbstractFilesystem getWorkspaceFilesystem(
+            SourceOfTruthMetadata execution,
+            AgentConversationEntity workspace
+    ) {
+        return new ClientRpcSandboxFilesystem(
+                socketServiceClient,
+                attachmentServiceClient,
+                execution.getDeviceIdentified(),
+                resolveWorkspaceScope(workspace)
+        );
     }
 
     private RpcFilesystemScope resolveWorkspaceScope(

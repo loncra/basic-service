@@ -1,4 +1,4 @@
-package io.github.loncra.basic.service.ai.server.domain.body;
+package io.github.loncra.basic.service.ai.server.domain.body.agent.chat;
 
 import io.github.loncra.basic.service.ai.api.domain.metadata.agent.BasicSourceOfTruthMetadata;
 import io.github.loncra.basic.service.ai.server.domain.metadata.AgentChatMetadata;
