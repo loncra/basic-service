@@ -134,6 +134,7 @@ public class AgentConversationService extends AgentExecuteChannelService<AgentCo
             entity.setGenerateNameStatus(ExecuteStatus.Success);
         }
 
+        entity.setMetadata(sourceOfTruthMetadata.getMetadata());
         entity.getMetadata().put(AgentRuntimeResolver.WORKSPACE_KIND_METADATA_KEY, sourceOfTruthMetadata.getChannel().getValue());
 
         return entity;

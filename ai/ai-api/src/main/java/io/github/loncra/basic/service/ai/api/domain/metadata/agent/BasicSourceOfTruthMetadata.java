@@ -7,6 +7,8 @@ import lombok.Data;
 
 import java.io.Serial;
 import java.io.Serializable;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 
 @Data
@@ -20,6 +22,8 @@ public class BasicSourceOfTruthMetadata implements Serializable {
 
     @NotNull
     private ExecutionChannelEnum channel;
+
+    private Map<String, Object> metadata = new LinkedHashMap<>();
 
     @Override
     public boolean equals(Object o) {
