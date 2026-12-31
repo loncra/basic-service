@@ -371,6 +371,9 @@ public class AgentRuntimeService extends AgentExecuteChannelService<AgentRuntime
         } else {
             agentSseStreamPublishResolver.clean(execution.getConversation().getId(), message.getSseEventId());
         }
+
+        agentConversationService.getAgentTranscriptMessageService().save(execution, execution.getAssistantMessage());
+        agentConversationService.save(execution.getConversation(), execution);
     }
 
     private Flux<AbstractAssistantMessageContentMetadata> onCompleted(
