@@ -11,6 +11,7 @@ import io.github.loncra.basic.service.ai.server.enumerate.agent.AgentMessageRole
 import io.github.loncra.basic.service.ai.server.resolver.filesystem.SourceOfTruthFilesystemFactory;
 import io.github.loncra.basic.service.commons.service.SnowflakeIdGenerateService;
 import io.github.loncra.framework.commons.CastUtils;
+import io.github.loncra.framework.commons.enumerate.ValueEnum;
 import io.github.loncra.framework.commons.enumerate.basic.ExecuteStatus;
 import io.github.loncra.framework.commons.id.IdEntity;
 import io.github.loncra.framework.commons.page.Page;
@@ -18,9 +19,9 @@ import io.github.loncra.framework.commons.page.PageRequest;
 import io.github.loncra.framework.commons.page.TotalPage;
 import io.github.loncra.framework.spring.security.core.authentication.token.AuditAuthenticationToken;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
-import org.springframework.util.CollectionUtils;
 import org.springframework.util.MultiValueMap;
 
 import java.util.Comparator;
@@ -73,6 +74,13 @@ public class AgentTranscriptMessageService {
         execution.setDeviceIdentified(deviceIdentified);
 
         List<AgentMessageEntity> transcriptMessages = loadIndexedMessages(execution, conversation);
+        List<Object> role = filter.get(AgentMessageEntity.ROLE_FIELD_KEY);
+        if (CollectionUtils.isNotEmpty(role)) {
+            AgentMessageRoleEnum roleEnum = ValueEnum.ofEnum(AgentMessageRoleEnum.class, role.getFirst().toString());
+            transcriptMessages = transcriptMessages.stream()
+                    .filter(message -> roleEnum.equals(message.getRole()))
+                    .toList();
+        }
         return pageMessages(request, transcriptMessages, totalPage);
     }
 
@@ -121,6 +129,10 @@ public class AgentTranscriptMessageService {
             boolean totalPage
     ) {
         List<AgentMessageEntity> newestFirst = messages.reversed();
+        if (request.getNumber() < 0) {
+            return new Page<>(request, newestFirst);
+        }
+
         List<AgentMessageEntity> elements = newestFirst.subList(
                 Math.min(request.getOffset(), newestFirst.size()),
                 Math.min(request.getOffset() + request.getSize(), newestFirst.size())

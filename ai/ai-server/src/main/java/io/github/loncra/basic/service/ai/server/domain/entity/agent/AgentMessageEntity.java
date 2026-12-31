@@ -35,6 +35,8 @@ public class AgentMessageEntity extends AgentChatMetadata implements VersionEnti
     @Serial
     private static final long serialVersionUID = -5121909839700678113L;
 
+    public static final String ROLE_FIELD_KEY = "role";
+
     private String id;
 
     @Version
